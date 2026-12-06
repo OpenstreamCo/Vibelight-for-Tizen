@@ -101,6 +101,11 @@ Notes for contributors and the curious. The user-facing overview is in the [READ
   at stream start it names the inputs the PC won't take (`session: Apollo/Vibepollo permissions 0x…` in the log).
 - **Apps by UUID.** Apollo and Vibepollo give each app a UUID. It is sent with `launch` (`appuuid`, as Artemis does),
   and favorites, hidden apps and box art are keyed by it. With Sunshine, the app id is used.
+- **IPv6.** Hosts listen on IPv4 only by default (Sunshine: Network › Address Family › IPv4+IPv6). A link-local
+  address (`fe80::`) needs the TV's interface: hosts are saved without it, and `LocalNetwork` adds the interface that
+  is up with an IPv4 address too (wlan0 or eth0) when connecting. It stays out of the Host header (.NET 6 would send
+  `[fe80::1%3]`) and of the RTSP texts; RTSP connects to the address the client reached the host at and takes only the
+  port from the session URL, as moonlight-common-c does.
 - **Titles.** With "legacy ordering", Apollo and Vibepollo put zero-width characters (U+200B/U+200C) before titles to
   make clients sort them; the app strips them.
 - **Host-specific options** are off by default and labeled with the hosts that support them. Other hosts ignore them
@@ -158,6 +163,6 @@ Seen in other clients and noted for future versions:
   the PC on and off from the couch.
 - Clipboard with Vibepollo/Apollo (`/actions/clipboard`), and their server commands (control packet `0x3000`).
 - Custom resolution and frame rate; fit, fill or stretch for 16:10 and 21:9 PCs.
-- Finding PCs by scanning the subnet over HTTP, adding them by name or IPv6, full-range colour, an audio jitter
+- Finding PCs by scanning the subnet over HTTP, adding them by name, full-range colour, an audio jitter
   buffer, 5.1/7.1 sound, Smart Hub Preview and a new-version notice.
 - More translations.
