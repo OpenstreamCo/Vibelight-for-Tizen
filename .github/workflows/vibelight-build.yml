@@ -1,0 +1,123 @@
+# Tests every push and pull request, builds Vibelight.tpk, and publishes it as a GitHub release when a version tag
+# (v0.8.0, v0.9.0-beta.1, ...) is pushed.
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check the translations
+        run: python tools/i18n_check.py
+
+      # .NET 6 is what Samsung TVs run: the engine's self-test runs on it too.
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.0.x
+            10.0.x
+
+      - name: Build the engine and the test client
+        run: dotnet build -c Release Moonlight.Cli --nologo
+
+      - name: Run the engine self-test
+        shell: bash
+        run: |
+          status=0
+          for framework in net10.0 net6.0; do
+            echo "::group::selftest on $framework"
+            dotnet "Moonlight.Cli/bin/Release/$framework/moonlight-cli.dll" selftest || { echo "::error::selftest failed on $framework"; status=1; }
+            echo "::endgroup::"
+          done
+          exit $status
+
+  package:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches tizen-manifest.xml
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          # Tizen versions have no pre-release part, so v0.9.0-beta.1 is checked against 0.9.0.
+          $tagVersion = '${{ github.ref_name }}' -replace '^v', '' -replace '-.*$', ''
+          [xml]$manifest = Get-Content -LiteralPath Moonlight.Tpk/tizen-manifest.xml -Raw
+          $manifestVersion = $manifest.manifest.version
+          if ($tagVersion -ne $manifestVersion) {
+            throw "Tag ${{ github.ref_name }} does not match version $manifestVersion in Moonlight.Tpk/tizen-manifest.xml."
+          }
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Build the TPK package
+        shell: pwsh
+        run: |
+          ./packaging/tizen/build-package.ps1
+          ./packaging/release/generate-checksums.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vibelight
+          path: |
+            dist/tizen/Vibelight.tpk
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Vibelight
+          path: release
+
+      - name: Publish the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          prerelease=()
+          if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease); fi
+          gh release create "$TAG" \
+            release/tizen/Vibelight.tpk \
+            release/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Vibelight $TAG" \
+            --generate-notes \
+            --verify-tag \
+            "${prerelease[@]}"
