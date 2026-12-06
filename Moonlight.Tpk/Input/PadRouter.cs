@@ -482,7 +482,8 @@ namespace Moonlight.Tpk.Input
             }
         }
 
-        public string Describe()
+        /// <summary>The pads and where they go; ui: in the interface language (the header, the stream menu), otherwise in English for the log.</summary>
+        public string Describe(bool ui = false)
         {
             lock (_lock)
             {
@@ -493,12 +494,12 @@ namespace Moonlight.Tpk.Input
                     var d = _devs[i];
                     if (d == null) continue;
                     if (sb.Length > 0) sb.Append(" · ");
-                    sb.Append(d.Name).Append(d.Virtual ? " (TV)" : "");
-                    if (d.Virtual && physical) sb.Append(" ignored");
-                    else if (_mouseMode && _session != null) sb.Append(" → mouse");
+                    sb.Append(d.Name).Append(d.Virtual ? " (" + (ui ? I18n.T("TV") : "TV") + ")" : "");
+                    if (d.Virtual && physical) sb.Append(" ").Append(ui ? I18n.T("ignored") : "ignored");
+                    else if (_mouseMode && _session != null) sb.Append(" → ").Append(ui ? I18n.T("mouse") : "mouse");
                     else if (d.Slot >= 0) sb.Append(" → P").Append(d.Slot + 1).Append(d.Info.Type == ControllerType.PlayStation ? " (PlayStation)" : "");
                 }
-                return sb.Length == 0 ? "no gamepads" : sb.ToString();
+                return sb.Length == 0 ? (ui ? I18n.T("no gamepads") : "no gamepads") : sb.ToString();
             }
         }
 

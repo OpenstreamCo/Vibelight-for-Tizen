@@ -30,4 +30,9 @@
     <ProjectReference Include="..\Moonlight.Core\Moonlight.Core.csproj" />
   </ItemGroup>
 
+  <!-- Translations of the interface (I18n.cs): i18n/es.json is read as the resource "i18n.es.json". -->
+  <ItemGroup>
+    <EmbeddedResource Include="i18n\*.json" LogicalName="i18n.%(Filename).json" />
+  </ItemGroup>
+
 </Project>

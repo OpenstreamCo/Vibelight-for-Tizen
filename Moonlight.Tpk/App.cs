@@ -13,6 +13,7 @@ using Moonlight.Tpk.Native;
 using Moonlight.Tpk.Ui;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
+using static Moonlight.Tpk.I18n;
 using Path = System.IO.Path;
 using Timer = Tizen.NUI.Timer;
 
@@ -95,6 +96,8 @@ namespace Moonlight.Tpk
             MarkOpaque(window);
             window.KeyEvent += OnKey;
             window.WheelEvent += OnWheel;
+            _settings = Settings.Load(_data);
+            I18n.Use(_settings.Language);   // before the views, which take their texts when built
             BuildViews(window);
             _pointer = new PointerLock(window);
             _pointer.Moved += (dx, dy) => { if (_streaming && !_streamMenuOpen) _session?.SendMouseMove(dx, dy); };
@@ -108,7 +111,6 @@ namespace Moonlight.Tpk
             _slowTimer.Tick += (s, e) => { UpdateHeader(); return true; };
             _slowTimer.Start();
 
-            _settings = Settings.Load(_data);
             _store = new HostStore(_data);
 
             _pads = new EvdevGamepads();
@@ -119,7 +121,7 @@ namespace Moonlight.Tpk
             _router.MouseModeChanged += on => Post(() =>
             {
                 if (_settings.RememberMouseMode && _settings.MouseModeOn != on) { _settings.MouseModeOn = on; _settings.Save(); }
-                if (_streaming) _toast.Show(on ? "Gamepad as mouse: a stick moves, A clicks, the D-pad scrolls, Y types text" : "Gamepad as controller");
+                if (_streaming) _toast.Show(on ? T("Gamepad as mouse: a stick moves, A clicks, the D-pad scrolls, Y types text") : T("Gamepad as controller"));
                 UpdateMouseBadge();
                 UpdateHeader();
             });
@@ -198,7 +200,7 @@ namespace Moonlight.Tpk
 
             _mouseBadge = new TextLabel
             {
-                Text = "Mouse mode · hold Start to go back to the controller",
+                Text = T("Mouse mode · hold Start to go back to the controller"),
                 Position2D = new Position2D(Theme.ScreenW - 30 - 720, 30), Size2D = new Size2D(720, 52),
                 BackgroundColor = new Color(0f, 0f, 0f, 0.62f), TextColor = Color.White, PixelSize = 22,
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
@@ -210,7 +212,7 @@ namespace Moonlight.Tpk
 
             _connectionWarning = new TextLabel
             {
-                Text = "Slow connection to the PC · lower the bitrate",
+                Text = T("Slow connection to the PC · lower the bitrate"),
                 Position2D = new Position2D((Theme.ScreenW - 760) / 2, Theme.ScreenH - 30 - 56), Size2D = new Size2D(760, 56),
                 BackgroundColor = new Color(0.55f, 0.08f, 0.08f, 0.78f), TextColor = Color.White, PixelSize = 24,
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
@@ -232,7 +234,29 @@ namespace Moonlight.Tpk
         {
             _clock.Text = DateTime.Now.ToString("HH:mm");
             int pads = _pads?.Count ?? 0;
-            _padsLabel.Text = pads == 0 ? "No gamepad" : _router.Describe();
+            _padsLabel.Text = pads == 0 ? T("No gamepad") : _router.Describe(true);
+        }
+
+        /// <summary>
+        /// Uses the language of the settings (or the TV's) and gives the views that are built once their texts again;
+        /// the screens take theirs each time they are shown.
+        /// </summary>
+        void ApplyLanguage()
+        {
+            I18n.Use(_settings.Language);
+            if (_mouseBadge != null) _mouseBadge.Text = T("Mouse mode · hold Start to go back to the controller");
+            if (_connectionWarning != null) _connectionWarning.Text = T("Slow connection to the PC · lower the bitrate");
+            TextPanelLanguage();
+            UpdateHeader();
+        }
+
+        /// <summary>The TV's language changed while the app runs: followed when the Language setting is Automatic.</summary>
+        protected override void OnLocaleChanged(Tizen.Applications.LocaleChangedEventArgs e)
+        {
+            base.OnLocaleChanged(e);
+            if (_settings == null || _settings.Language.Length > 0) return;
+            ApplyLanguage();
+            if (_screen == "hosts") ShowHosts();
         }
 
         /// <summary>Which views a kind of screen shows: grid screens have the header, list screens their own title.</summary>

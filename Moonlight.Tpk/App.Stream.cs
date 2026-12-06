@@ -10,6 +10,7 @@ using Moonlight.Tpk.Native;
 using Moonlight.Tpk.Ui;
 using Moonlight.Tpk.Input;
 using Tizen.NUI;
+using static Moonlight.Tpk.I18n;
 using Tizen.NUI.BaseComponents;
 
 namespace Moonlight.Tpk
@@ -36,8 +37,8 @@ namespace Moonlight.Tpk
         bool _connPoor;
         readonly HashSet<short> _shortcutKeys = new HashSet<short>();   // keys of a shortcut, whose release stays here too
 
-        const string MouseHelp = "For a mouse on the TV. Games: the pointer is held and the mouse sends its movement, as games need for the camera and aiming " +
-                                 "(Ctrl+Alt+Shift+Z lets go of it). Desktop: it sends where the pointer is, and the TV shows its own pointer.";
+        static string MouseHelp => T("For a mouse on the TV. Games: the pointer is held and the mouse sends its movement, as games need for the camera and aiming " +
+                                     "(Ctrl+Alt+Shift+Z lets go of it). Desktop: it sends where the pointer is, and the TV shows its own pointer.");
 
         /// <summary>Settings that the input code keeps its own copy of.</summary>
         void ApplyInputSettings()
@@ -99,7 +100,7 @@ namespace Moonlight.Tpk
             _settings.Save();
             _pointerFreed = false;
             UpdateCapture();
-            if (_streaming) _toast.Show(on ? "Mouse for games: movement, pointer held" : "Mouse for the desktop: pointer position");
+            if (_streaming) _toast.Show(on ? T("Mouse for games: movement, pointer held") : T("Mouse for the desktop: pointer position"));
         }
         long _lastFrames, _lastBytes, _lastSubmitted, _lastStatsMs;
         int _rumbleLogged, _statsTicks;
@@ -123,19 +124,19 @@ namespace Moonlight.Tpk
             if (!reconnecting) _reconnectAttempt = 0;
             _screen = "starting";
             ShowLayer(grid: false);
-            _hints.Set(("BACK", "Cancel"));
+            _hints.Set(("BACK", T("Cancel")));
             var config = _settings.ToConfig();
             _startCts = new CancellationTokenSource();
             var cts = _startCts;
             Action cancel = () => { _reconnectAttempt = 0; EndStream(null, false); };
             string summary = $"{host.Name ?? host.Address} · {config.Width}×{config.Height} · {config.Fps} fps · {config.BitrateKbps / 1000} Mbps · {config.Codec}" +
-                             (_settings.LowLatency ? " · low latency" : "");
+                             (_settings.LowLatency ? " · " + T("low latency") : "");
             if (_reconnectAttempt > 0)
-                _menu.Show($"Reconnecting to {app.Title}", $"Attempt {_reconnectAttempt} of {MaxReconnects} · the stream dropped: {_reconnectReason}\n{summary}",
-                    new List<MenuItem> { new MenuItem("Stop trying", cancel) }, cancel, 0, infoLines: 3, icon: "play");
+                _menu.Show(T("Reconnecting to {0}", app.Title), T("Attempt {0} of {1} · the stream dropped: {2}", _reconnectAttempt, MaxReconnects, _reconnectReason) + "\n" + summary,
+                    new List<MenuItem> { new MenuItem(T("Stop trying"), cancel) }, cancel, 0, infoLines: 3, icon: "play");
             else
-                _menu.Show("Starting " + app.Title, summary,
-                    new List<MenuItem> { new MenuItem("Cancel", cancel) }, cancel, 0, infoLines: 2, icon: "play");
+                _menu.Show(T("Starting {0}", app.Title), summary,
+                    new List<MenuItem> { new MenuItem(T("Cancel"), cancel) }, cancel, 0, infoLines: 2, icon: "play");
 
             var http = NewHttp(host);
             var session = new StreamSession(http, config) { ViewOnly = _settings.ViewOnly };
@@ -151,7 +152,7 @@ namespace Moonlight.Tpk
             session.HdrChanged += on => Post(() =>
             {
                 if (_session == session && _streaming && session.Config.Hdr)
-                    _toast.Show(on ? "HDR on" : "The PC's screen has HDR off: the picture comes in 10-bit SDR");
+                    _toast.Show(on ? T("HDR on") : T("The PC's screen has HDR off: the picture comes in 10-bit SDR"));
             });
             session.Ended += reason => Post(() => { if (_session == session) SessionDropped(reason); });
             session.Rumble += (n, lo, hi) =>
@@ -188,7 +189,7 @@ namespace Moonlight.Tpk
                         if (_session != session) return;
                         // While reconnecting the PC may still be coming back: keep trying.
                         if (_reconnectAttempt > 0 && _reconnectAttempt < MaxReconnects) Reconnect("could not start: " + e.Message);
-                        else { _reconnectAttempt = 0; EndStream("Could not start: " + e.Message, false); }
+                        else { _reconnectAttempt = 0; EndStream("could not start: " + e.Message, false, T("Could not start: {0}", e.Message)); }
                     });
                 }
             });
@@ -228,8 +229,8 @@ namespace Moonlight.Tpk
                 _screen = "reconnecting";
                 ShowLayer(grid: false);
                 Action cancel = () => { _reconnectAttempt = 0; ShowApps(host); };
-                _menu.Show($"Reconnecting to {app.Title}", $"The stream dropped: {reason}\nTrying again (attempt {attempt} of {MaxReconnects})…",
-                    new List<MenuItem> { new MenuItem("Stop trying", cancel) }, cancel, 0, infoLines: 3, icon: "play");
+                _menu.Show(T("Reconnecting to {0}", app.Title), T("The stream dropped: {0}", reason) + "\n" + T("Trying again (attempt {0} of {1})…", attempt, MaxReconnects),
+                    new List<MenuItem> { new MenuItem(T("Stop trying"), cancel) }, cancel, 0, infoLines: 3, icon: "play");
                 Background(async () =>
                 {
                     await System.Threading.Tasks.Task.Delay(waitMs);
@@ -269,11 +270,12 @@ namespace Moonlight.Tpk
             UpdateCapture();
             if (_settings.KeepAwake) KeepAwake(true);
             ProbeLiveBitrate(_session, _streamHttp);
-            if (_settings.ViewOnly) _toast.Show("View only: nothing you press reaches the PC (stream menu to change it)", 5000);
+            if (_settings.ViewOnly) _toast.Show(T("View only: nothing you press reaches the PC (stream menu to change it)"), 5000);
             // Apollo/Vibepollo take no input from a newly paired client until it is allowed in their Web UI: say so,
             // otherwise the gamepad just seems broken.
             else if (_session.HostInfo?.MissingInputs() is string missing)
-                _toast.Show($"The PC takes no {missing} from this TV: allow it in its Web UI (Client Management)", 8000);
+                _toast.Show(T("The PC takes no {0} from this TV: allow it in its Web UI (Client Management)",
+                    missing.Replace("gamepads", T("gamepads")).Replace("keyboard", T("keyboard")).Replace("mouse", T("mouse"))), 8000);
             _session.RequestIdrFrame();   // the player starts from an IDR
             _playStartMs = Clock.Milliseconds;
             Log.Info("stream: playing" + (_reconnectAttempt > 0 ? $" (reconnected, attempt {_reconnectAttempt})" : ""));
@@ -296,7 +298,7 @@ namespace Moonlight.Tpk
             catch (Exception e)
             {
                 Log.Error("player: " + e);
-                EndStream("The TV's video player failed: " + e.Message, false);
+                EndStream("the TV's video player failed: " + e.Message, false, T("The TV's video player failed: {0}", e.Message));
                 return false;
             }
             if (!config.PlayAudioOnHost && !player.AudioActive && _audio == null)
@@ -330,14 +332,18 @@ namespace Moonlight.Tpk
             }
             // Measured on a Tizen 9 TV: AV1 3840x2160 at 90 and 120 fps is refused at prepare (it decodes a 4K frame in
             // about 15 ms, so 60 fps is its limit); say what to change instead of only "could not be prepared".
+            string shown = reason;
             if (reason.Contains("could not be prepared") && config.Fps > 60)
-                reason = $"the TV's decoder does not take {config.Width}×{config.Height} at {config.Fps} fps. " +
-                         "Choose 60 fps, or a lower resolution (1440p or 1080p) for 90 or 120 fps.";
-            EndStream("Video: " + reason, false);
+                shown = T("The TV's decoder does not take {0}×{1} at {2} fps. Choose 60 fps, or a lower resolution (1440p or 1080p) for 90 or 120 fps.",
+                          config.Width, config.Height, config.Fps);
+            EndStream("video: " + reason, false, T("Video: {0}", shown));
         }
 
-        /// <summary>Ends the stream (reason null: the user left) and returns to the app list, or to _afterEnd.</summary>
-        void EndStream(string reason, bool quitApp)
+        /// <summary>
+        /// Ends the stream (reason null: the user left) and returns to the app list, or to _afterEnd. The reason goes to
+        /// the log in English; shown, when given, is what the screen says instead (translated).
+        /// </summary>
+        void EndStream(string reason, bool quitApp, string shown = null)
         {
             var session = _session;
             if (session == null) return;
@@ -359,8 +365,8 @@ namespace Moonlight.Tpk
             _pads?.StopRumble();
             UpdateCapture();
             KeepAwake(false);
-            string summary = _settings.StreamSummary && after == null ? StreamSummaryText(session) : null;
-            if (summary != null) Log.Info("stream: summary: " + summary);
+            string summary = _settings.StreamSummary && after == null ? StreamSummaryText(session, true) : null;
+            if (summary != null) Log.Info("stream: summary: " + StreamSummaryText(session, false));
             _liveBitrate = false;
             _summaryStartMs = 0;
             if (_player != null) Log.Info("stats: " + StatsLine());
@@ -389,13 +395,13 @@ namespace Moonlight.Tpk
                 Post(() => { if (reason == null) (after ?? (() => ShowApps(host)))(); });
             });
             if (summary != null) _toast.Show(summary, 9000);
-            if (reason != null) ShowMessage("Stream ended", reason, () => ShowApps(host), "pc");
+            if (reason != null) ShowMessage(T("Stream ended"), shown ?? reason, () => ShowApps(host), "pc");
             else
             {
                 _screen = "ending";
                 ShowLayer(grid: false);
                 _hints.Set();
-                _menu.Show(host.Name ?? host.Address, quitApp ? "Quitting the app…" : after != null ? "Restarting the stream…" : "Disconnecting…",
+                _menu.Show(host.Name ?? host.Address, quitApp ? T("Quitting the app…") : after != null ? T("Restarting the stream…") : T("Disconnecting…"),
                     new List<MenuItem>(), null, icon: "pc");
             }
         }
@@ -424,37 +430,37 @@ namespace Moonlight.Tpk
             Action resume = CloseStreamMenu;
             var items = new List<MenuItem>
             {
-                new MenuItem("Resume", resume) { Icon = "play" },
-                new MenuItem("Stream settings", ShowStreamSettings) { Icon = "settings" },
+                new MenuItem(T("Resume"), resume) { Icon = "play" },
+                new MenuItem(T("Stream settings"), ShowStreamSettings) { Icon = "settings" },
             };
             if (_liveBitrate && _settings.LiveBitrate)
-                items.Add(new MenuItem("Bitrate now (Vibepollo)", () => { StepLiveBitrate(1); _menu.Redraw(); })
+                items.Add(new MenuItem(T("Bitrate now (Vibepollo)"), () => { StepLiveBitrate(1); _menu.Redraw(); })
                 {
                     Value = LiveBitrateText, Change = StepLiveBitrate,
-                    Help = "Changes this stream's bitrate on the spot, without restarting it (the PC runs Vibepollo). " +
-                           (_settings.AdaptiveBitrate ? "The adaptive bitrate stays at or below it. " : "") +
-                           "The Bitrate setting for the next streams stays as it was.",
+                    Help = T("Changes this stream's bitrate on the spot, without restarting it (the PC runs Vibepollo).") + " " +
+                           (_settings.AdaptiveBitrate ? T("The adaptive bitrate stays at or below it.") + " " : "") +
+                           T("The Bitrate setting for the next streams stays as it was."),
                 });
             items.AddRange(new[]
             {
-                new MenuItem("Statistics", () => { _settings.ShowStats = !_settings.ShowStats; _settings.Save(); _menu.Redraw(); })
-                    { Value = () => _settings.ShowStats ? "On" : "Off" },
-                new MenuItem("Type text", ShowTextEntry) { Help = "Opens the TV's keyboard; each letter goes to the PC as you type it." },
-                new MenuItem("Gamepad as mouse", () => { _router.MouseMode = !_router.MouseMode; _menu.Redraw(); })
-                    { Value = () => _router.MouseMode ? "On" : "Off", Help = "As in Moonlight: either stick moves the pointer, A/B/X click left/right/middle, LB/RB go back/forward and the D-pad scrolls. Back is Escape and Y opens the keyboard. Holding Start for a moment also switches it." },
-                new MenuItem("Mouse", () => { SetMouseRelative(!_settings.MouseRelative); _menu.Redraw(); })
-                    { Value = () => _settings.MouseRelative ? "Games" : "Desktop", Help = MouseHelp },
-                new MenuItem("View only", () => { SetViewOnly(!_settings.ViewOnly); _menu.Redraw(); })
-                    { Value = () => _settings.ViewOnly ? "On" : "Off", Help = "Nothing you press (gamepads, keyboard, mouse) reaches the PC: for watching someone play there. BACK and the menu combination still work." },
-                new MenuItem("Send Escape", () => { TapKey(0x1B); CloseStreamMenu(); }),
-                new MenuItem("Send the Windows key", () => { TapKey(0x5B); CloseStreamMenu(); }),
-                new MenuItem("Send Alt+Tab", () => { _session?.SendKeyboard(0xA4, true, KeyModifiers.Alt); TapKey(0x09, KeyModifiers.Alt); _session?.SendKeyboard(0xA4, false); CloseStreamMenu(); }),
-                new MenuItem("Controls", () => ShowControls(ShowStreamMenu, true)) { Help = "What each button of the remote, a gamepad, a keyboard and a mouse does." },
-                new MenuItem("Disconnect", Disconnect)
-                    { Icon = "power", Help = _settings.QuitAppAfter ? "The app on the PC is quit too (Settings: Close the app on the PC)." : "The app keeps running on the PC." },
-                new MenuItem("Quit the app", () => EndStream(null, true)) { Icon = "stop" },
+                new MenuItem(T("Statistics"), () => { _settings.ShowStats = !_settings.ShowStats; _settings.Save(); _menu.Redraw(); })
+                    { Value = () => _settings.ShowStats ? T("On") : T("Off") },
+                new MenuItem(T("Type text"), ShowTextEntry) { Help = T("Opens the TV's keyboard; each letter goes to the PC as you type it.") },
+                new MenuItem(T("Gamepad as mouse"), () => { _router.MouseMode = !_router.MouseMode; _menu.Redraw(); })
+                    { Value = () => _router.MouseMode ? T("On") : T("Off"), Help = T("As in Moonlight: either stick moves the pointer, A/B/X click left/right/middle, LB/RB go back/forward and the D-pad scrolls. Back is Escape and Y opens the keyboard. Holding Start for a moment also switches it.") },
+                new MenuItem(T("Mouse"), () => { SetMouseRelative(!_settings.MouseRelative); _menu.Redraw(); })
+                    { Value = () => _settings.MouseRelative ? T("Games") : T("Desktop"), Help = MouseHelp },
+                new MenuItem(T("View only"), () => { SetViewOnly(!_settings.ViewOnly); _menu.Redraw(); })
+                    { Value = () => _settings.ViewOnly ? T("On") : T("Off"), Help = T("Nothing you press (gamepads, keyboard, mouse) reaches the PC: for watching someone play there. BACK and the menu combination still work.") },
+                new MenuItem(T("Send Escape"), () => { TapKey(0x1B); CloseStreamMenu(); }),
+                new MenuItem(T("Send the Windows key"), () => { TapKey(0x5B); CloseStreamMenu(); }),
+                new MenuItem(T("Send Alt+Tab"), () => { _session?.SendKeyboard(0xA4, true, KeyModifiers.Alt); TapKey(0x09, KeyModifiers.Alt); _session?.SendKeyboard(0xA4, false); CloseStreamMenu(); }),
+                new MenuItem(T("Controls"), () => ShowControls(ShowStreamMenu, true)) { Help = T("What each button of the remote, a gamepad, a keyboard and a mouse does.") },
+                new MenuItem(T("Disconnect"), Disconnect)
+                    { Icon = "power", Help = _settings.QuitAppAfter ? T("The app on the PC is quit too (Settings: Close the app on the PC).") : T("The app keeps running on the PC.") },
+                new MenuItem(T("Quit the app"), () => EndStream(null, true)) { Icon = "stop" },
             });
-            _menu.Show(_streamApp?.Title ?? "Stream", ShortStats(), items, resume, 0, infoLines: 3, side: true);
+            _menu.Show(_streamApp?.Title ?? T("Stream"), ShortStats(), items, resume, 0, infoLines: 3, side: true);
             _menu.Root.Show();
             _statsBox.Text = StatsText();
             _statsBox.Show();
@@ -467,13 +473,14 @@ namespace Moonlight.Tpk
             _screen = "streammenu";
             var all = SettingsItems(true);
             // The settings that make sense mid-stream; the rest stay in the main settings screen.
-            var keep = new HashSet<string> { "Resolution", "Frame rate", "Bitrate", "Video codec", "HDR", "Virtual display (Apollo, Vibepollo)", "Render scale (Apollo, Vibepollo)",
-                                             "Low latency mode", "Player game mode", "Skip picture processing", "Sound", "Sound output" };
+            var keep = new HashSet<string> { T("Resolution"), T("Frame rate"), T("Bitrate"), T("Video codec"), "HDR", T("Virtual display (Apollo, Vibepollo)"),
+                                             T("Render scale (Apollo, Vibepollo)"), T("Low latency mode"), T("Player game mode"), T("Skip picture processing"),
+                                             T("Sound"), T("Sound output") };
             var items = new List<MenuItem>();
             foreach (var item in all) if (!item.Header && keep.Contains(item.Label)) items.Add(item);
-            items.Add(new MenuItem("Restart with these settings", RestartStream) { Icon = "play" });
-            items.Add(new MenuItem("Back", ShowStreamMenu));
-            _menu.Show("Stream settings", "Changes apply when the stream restarts; the app on the PC keeps running.", items,
+            items.Add(new MenuItem(T("Restart with these settings"), RestartStream) { Icon = "play" });
+            items.Add(new MenuItem(T("Back"), ShowStreamMenu));
+            _menu.Show(T("Stream settings"), T("Changes apply when the stream restarts; the app on the PC keeps running."), items,
                 () => { _settings.Save(); ShowStreamMenu(); }, 0, infoLines: 3, side: true);
         }
 
@@ -555,7 +562,7 @@ namespace Moonlight.Tpk
         {
             if (!_streaming) return;
             string text = StatsText();
-            if (_streamMenuOpen) { _statsBox.Text = text; if (_menu.Current?.Label == "Resume" || _screen == "streammenu") _menu.SetInfo(ShortStats()); }
+            if (_streamMenuOpen) { _statsBox.Text = text; if (_menu.Current?.Label == T("Resume") || _screen == "streammenu") _menu.SetInfo(ShortStats()); }
             else if (_settings.ShowStats) _statsBox.Text = text;
             if (++_statsTicks % 10 == 0) Log.Info("stats: " + StatsLine());   // every 5 s, for the log
             CheckConnection();
@@ -570,9 +577,9 @@ namespace Moonlight.Tpk
             var p = _player;
             if (c == null) return "";
             string delay = p == null ? "" : p.LowLatencyActive
-                ? $" · player delay {p.Stats.PlayerDelayMs} ms{(p.Stats.DecodeMs >= 0 ? $" (decode {p.Stats.DecodeMs})" : "")}"
-                : $" · buffer {p.Stats.LeadMs} ms";
-            return $"{c.Width}×{c.Height} · {c.Fps} fps · {c.BitrateKbps / 1000} Mbps · {c.Codec}{HdrText(c)}{delay}\nRTT {_session?.ControlRttMs} ms · {_router.Describe()}";
+                ? " · " + T("player delay {0} ms", p.Stats.PlayerDelayMs) + (p.Stats.DecodeMs >= 0 ? " " + T("(decode {0})", p.Stats.DecodeMs) : "")
+                : " · " + T("buffer {0} ms", p.Stats.LeadMs);
+            return $"{c.Width}×{c.Height} · {c.Fps} fps · {c.BitrateKbps / 1000} Mbps · {c.Codec}{HdrText(c)}{delay}\nRTT {_session?.ControlRttMs} ms · {_router.Describe(true)}";
         }
 
         string StatsText()

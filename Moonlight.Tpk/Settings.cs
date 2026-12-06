@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Moonlight.Core;
+using static Moonlight.Tpk.I18n;
 
 namespace Moonlight.Tpk
 {
@@ -12,11 +13,11 @@ namespace Moonlight.Tpk
         public static readonly int[] FrameRates = { 30, 60, 90, 120 };
         /// <summary>0 is Auto: <see cref="AutoBitrateKbps"/>.</summary>
         public static readonly int[] Bitrates = { 0, 5000, 10000, 15000, 20000, 30000, 40000, 50000, 60000, 80000, 100000, 150000 };
-        public static readonly string[] AppOrders = { "As on the PC", "A to Z", "Z to A" };
+        public static readonly string[] AppOrders = { "As on the PC", "A to Z", "Z to A" };   // i18n: translated where shown
         public static readonly int[] Leads = { 20, 30, 40, 50, 60, 80, 100, 150 };
         public static readonly int[] Deadzones = { 0, 5, 7, 10, 15, 20, 25 };
-        public static readonly string[] ScrollSticks = { "Off", "Left stick", "Right stick" };
-        public static readonly string[] VirtualDisplays = { "Off (the PC decides)", "Always", "Never" };
+        public static readonly string[] ScrollSticks = { "Off", "Left stick", "Right stick" };   // i18n: translated where shown
+        public static readonly string[] VirtualDisplays = { "Off (the PC decides)", "Always", "Never" };   // i18n: translated where shown
         public static readonly int[] ScaleFactors = { 50, 75, 100, 125, 150, 200 };
 
         public int Resolution = 1;      // index in Resolutions
@@ -85,6 +86,8 @@ namespace Moonlight.Tpk
         public int VirtualDisplay;
         /// <summary>Apollo's and Vibepollo's virtual display size in percent of the stream's (Artemis' resolution scale factor).</summary>
         public int ScaleFactor = 100;
+        /// <summary>The interface language: empty for the TV's, or a code of I18n.Languages.</summary>
+        public string Language = "";
 
         readonly string _path;
 
@@ -167,6 +170,7 @@ namespace Moonlight.Tpk
             s.StreamSummary = B("stream_summary", s.StreamSummary);
             s.VirtualDisplay = Math.Max(0, Math.Min(VirtualDisplays.Length - 1, I("virtual_display", s.VirtualDisplay)));
             s.ScaleFactor = Math.Max(25, Math.Min(400, I("scale_factor", s.ScaleFactor)));
+            if (map.TryGetValue("language", out var language)) s.Language = language;
         }
 
         public void Save()
@@ -188,7 +192,7 @@ namespace Moonlight.Tpk
                     "mouse_mode_on=" + (MouseModeOn ? 1 : 0), "reverse_scroll=" + (ReverseScroll ? 1 : 0), "keep_awake=" + (KeepAwake ? 1 : 0),
                     "live_bitrate=" + (LiveBitrate ? 1 : 0), "continuous_audio=" + (ContinuousAudio ? 1 : 0), "vibepollo_off=1",
                     "adaptive_bitrate=" + (AdaptiveBitrate ? 1 : 0), "view_only=" + (ViewOnly ? 1 : 0), "stream_summary=" + (StreamSummary ? 1 : 0),
-                    "virtual_display=" + VirtualDisplay, "scale_factor=" + ScaleFactor,
+                    "virtual_display=" + VirtualDisplay, "scale_factor=" + ScaleFactor, "language=" + Language,
                 });
             }
             catch (Exception e)
@@ -239,7 +243,7 @@ namespace Moonlight.Tpk
             StickDeadzonePct = d.StickDeadzonePct; ScrollStick = d.ScrollStick; RememberMouseMode = d.RememberMouseMode;
             MouseModeOn = d.MouseModeOn; ReverseScroll = d.ReverseScroll; KeepAwake = d.KeepAwake;
             AdaptiveBitrate = d.AdaptiveBitrate; LiveBitrate = d.LiveBitrate; ContinuousAudio = d.ContinuousAudio; ViewOnly = d.ViewOnly; StreamSummary = d.StreamSummary;
-            VirtualDisplay = d.VirtualDisplay; ScaleFactor = d.ScaleFactor;
+            VirtualDisplay = d.VirtualDisplay; ScaleFactor = d.ScaleFactor; Language = d.Language;
         }
 
         /// <summary>
@@ -255,7 +259,7 @@ namespace Moonlight.Tpk
             return Math.Clamp((int)Math.Round(kbps / 1000) * 1000, 5000, 150000);
         }
 
-        public string BitrateText() => BitrateKbps > 0 ? BitrateKbps / 1000 + " Mbps" : $"Auto ({AutoBitrateKbps() / 1000} Mbps)";
+        public string BitrateText() => BitrateKbps > 0 ? BitrateKbps / 1000 + " Mbps" : T("Auto ({0} Mbps)", AutoBitrateKbps() / 1000);
 
         public static string CodecName(VideoCodec c) => c == VideoCodec.Av1 ? "AV1" : c == VideoCodec.Hevc ? "HEVC" : "H.264";
 

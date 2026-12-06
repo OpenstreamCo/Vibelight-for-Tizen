@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Moonlight.Core;
 using Moonlight.Core.Http;
 using Moonlight.Tpk.Ui;
+using static Moonlight.Tpk.I18n;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using Path = System.IO.Path;
@@ -19,9 +20,11 @@ namespace Moonlight.Tpk
         /// <summary>What the last serverinfo said about a saved host.</summary>
         sealed class HostState
         {
-            public string Text = "checking…";
+            public string Text = T("checking…");
             public Color Color = Theme.Faint;
             public bool Online, Paired;
+            /// <summary>The last serverinfo did not get an answer (not "checking…" any more).</summary>
+            public bool Offline;
             public ServerInfo Info;
         }
 
@@ -43,11 +46,11 @@ namespace Moonlight.Tpk
             _gridGeneration++;
             ShowLayer(grid: true);
             _headerTitle.Text = "Vibelight";
-            _headerSub.Text = _identityError != null ? "This TV's client certificate could not be created: " + _identityError
-                            : _identity == null ? "Preparing this TV's client certificate (the first time takes a few seconds)…"
-                            : OpenedFromApps2Samsung ? "Apps2Samsung stays behind and hides the video: open Vibelight from the TV's app list"
-                            : "Stream games and your desktop from a PC running Sunshine";
-            _hints.Set(("◀▶▲▼", "Move"), ("OK", "Open"), ("BACK", "Exit"));
+            _headerSub.Text = _identityError != null ? T("This TV's client certificate could not be created: {0}", _identityError)
+                            : _identity == null ? T("Preparing this TV's client certificate (the first time takes a few seconds)…")
+                            : OpenedFromApps2Samsung ? T("Apps2Samsung stays behind and hides the video: open Vibelight from the TV's app list")
+                            : T("Stream games and your desktop from your PC (Sunshine, Apollo or Vibepollo)");
+            _hints.Set(("◀▶▲▼", T("Move")), ("OK", T("Open")), ("BACK", T("Exit")));
 
             _grid.Clear();
             _grid.ViewTop = 200;
@@ -55,7 +58,7 @@ namespace Moonlight.Tpk
             _grid.Back = ExitOnSecondBack;
             _hostPills.Clear();
 
-            var hosts = _grid.AddRow("Your PCs", 300, 300, 330, 32);
+            var hosts = _grid.AddRow(T("Your PCs"), 300, 300, 330, 32);
             foreach (var h in _store.All())
             {
                 var host = h;
@@ -81,27 +84,27 @@ namespace Moonlight.Tpk
                 card.Add(Kit.Icon("pc", 95, 34, 110, Theme.Dim));
                 card.Add(Kit.Label(16, 162, 268, 44, found.Name, 30, Theme.Text, true, HorizontalAlignment.Center));
                 card.Add(Kit.Label(16, 204, 268, 32, found.Address, 22, Theme.Subtle, false, HorizontalAlignment.Center));
-                card.Add(Kit.Pill(64, 256, "New · pair", Theme.Amber));
+                card.Add(Kit.Pill(64, 256, T("New · pair"), Theme.Amber));
                 _grid.Add(hosts, card, () => ShowPair(found.Address, found.Port, found.Name));
             }
             var add = new View();
             add.Add(Kit.Icon("add", 105, 50, 90, Theme.Dim));
-            add.Add(Kit.Label(16, 170, 268, 44, "Add a PC", 30, Theme.Text, true, HorizontalAlignment.Center));
-            add.Add(Kit.Label(16, 212, 268, 60, "by its IP address", 22, Theme.Subtle, false, HorizontalAlignment.Center));
+            add.Add(Kit.Label(16, 170, 268, 44, T("Add a PC"), 30, Theme.Text, true, HorizontalAlignment.Center));
+            add.Add(Kit.Label(16, 212, 268, 60, T("by its IP address"), 22, Theme.Subtle, false, HorizontalAlignment.Center));
             _grid.Add(hosts, add, ShowAddHost);
 
             var actions = _grid.AddRow(null, 720, 300, 96, 32);
-            ActionTile(actions, "search", _discovering ? "Searching…" : "Search again", Discover);
-            ActionTile(actions, "settings", "Settings", () => ShowSettings(() => ShowHosts(1, 1)));
-            ActionTile(actions, "gamepad", "Input test", ShowInputTest);
-            ActionTile(actions, "log", "Log", () => ShowLog(0));
-            ActionTile(actions, "power", "Exit", Exit);
+            ActionTile(actions, "search", _discovering ? T("Searching…") : T("Search again"), Discover);
+            ActionTile(actions, "settings", T("Settings"), () => ShowSettings(() => ShowHosts(1, 1)));
+            ActionTile(actions, "gamepad", T("Input test"), ShowInputTest);
+            ActionTile(actions, "log", T("Log"), () => ShowLog(0));
+            ActionTile(actions, "power", T("Exit"), Exit);
 
             var c = _settings.ToConfig();
             var info = Kit.Label(Theme.Margin, 870, 1680, 40,
-                $"Stream: {c.Width}×{c.Height} · {c.Fps} fps · {c.BitrateKbps / 1000} Mbps · {Settings.CodecName(c.Codec)}" +
-                $" · {(_settings.LowLatency ? "low latency" : "synced, " + _settings.TargetLeadMs + " ms buffer")}" +
-                $"{(_settings.TvGameMode ? " · game mode" : "")}", 24, Theme.Faint);
+                T("Stream: {0}×{1} · {2} fps · {3} Mbps · {4}", c.Width, c.Height, c.Fps, c.BitrateKbps / 1000, Settings.CodecName(c.Codec)) +
+                " · " + (_settings.LowLatency ? T("low latency") : T("synced, {0} ms buffer", _settings.TargetLeadMs)) +
+                (_settings.TvGameMode ? " · " + T("game mode") : ""), 24, Theme.Faint);
             _grid.Root.Add(info);
 
             _grid.Layout();
@@ -156,16 +159,17 @@ namespace Moonlight.Tpk
                         st.Info = info;
                         st.Online = true;
                         st.Paired = info.Paired;
-                        if (!info.Paired) { st.Text = "Not paired"; st.Color = Theme.Amber; }
-                        else if (info.CurrentGame != 0) { st.Text = "Playing"; st.Color = Theme.Accent; }
-                        else { st.Text = "Online"; st.Color = Theme.Green; }
+                        if (!info.Paired) { st.Text = T("Not paired"); st.Color = Theme.Amber; }
+                        else if (info.CurrentGame != 0) { st.Text = T("Playing"); st.Color = Theme.Accent; }
+                        else { st.Text = T("Online"); st.Color = Theme.Green; }
                         if (!string.IsNullOrEmpty(info.Mac) && info.Mac != host.Mac) { host.Mac = info.Mac; _store.Save(host); }
                     }
                     catch (Exception e)
                     {
                         bool unpaired = e is GameStreamException g && g.StatusCode == 401;
                         st.Online = unpaired;
-                        st.Text = unpaired ? "Not paired" : "Offline";
+                        st.Offline = !unpaired;
+                        st.Text = unpaired ? T("Not paired") : T("Offline");
                         st.Color = unpaired ? Theme.Amber : Theme.Faint;
                     }
                     string key = HostKey(host.Address, host.HttpPort);
@@ -189,13 +193,13 @@ namespace Moonlight.Tpk
         {
             if (_identity == null)
             {
-                if (_identityError != null) { _toast.Show("This TV's client certificate could not be created"); return; }
+                if (_identityError != null) { _toast.Show(T("This TV's client certificate could not be created")); return; }
                 _openWhenReady = host;
-                _toast.Show("Preparing this TV's client certificate…");
+                _toast.Show(T("Preparing this TV's client certificate…"));
                 return;
             }
             var st = StateOf(host);
-            if (st.Info == null && !st.Online && st.Text == "Offline") { OfflineOrWake(host); return; }
+            if (st.Info == null && !st.Online && st.Offline) { OfflineOrWake(host); return; }
             ShowApps(host);
         }
 
@@ -206,7 +210,7 @@ namespace Moonlight.Tpk
         {
             if (Clock.Milliseconds - _exitBackAt < 2500) { Exit(); return; }
             _exitBackAt = Clock.Milliseconds;
-            _toast.Show("Press BACK again to exit", 2500);
+            _toast.Show(T("Press BACK again to exit"), 2500);
         }
 
         static bool CanWake(SavedHost host) => !string.IsNullOrEmpty(host.Mac) && host.Mac != "00:00:00:00:00:00";
@@ -222,24 +226,24 @@ namespace Moonlight.Tpk
         {
             _screen = "message";
             ShowLayer(grid: false);
-            _hints.Set(("▲▼", "Choose"), ("OK", "Select"), ("BACK", "Back"));
+            _hints.Set(("▲▼", T("Choose")), ("OK", T("Select")), ("BACK", T("Back")));
             bool canWake = CanWake(host);
             var items = new List<MenuItem>();
             if (canWake)
             {
-                items.Add(new MenuItem("Wake it up (Wake-on-LAN)", () => WakeHost(host)) { Icon = "power" });
-                items.Add(new MenuItem("Always wake it by itself", () => { host.AutoWake = !host.AutoWake; _store.Save(host); _menu.Redraw(); })
+                items.Add(new MenuItem(T("Wake it up (Wake-on-LAN)"), () => WakeHost(host)) { Icon = "power" });
+                items.Add(new MenuItem(T("Always wake it by itself"), () => { host.AutoWake = !host.AutoWake; _store.Save(host); _menu.Redraw(); })
                 {
-                    Value = () => host.AutoWake ? "On" : "Off",
-                    Help = "Opening this PC while it is off sends the Wake-on-LAN packet straight away and waits for it.",
+                    Value = () => host.AutoWake ? T("On") : T("Off"),
+                    Help = T("Opening this PC while it is off sends the Wake-on-LAN packet straight away and waits for it."),
                 });
             }
-            items.Add(new MenuItem("Try again", () => ShowApps(host)) { Icon = "search" });
-            items.Add(new MenuItem("Forget this PC", () => ForgetHost(host)) { Icon = "trash" });
-            items.Add(new MenuItem("Back", () => ShowHosts()));
-            _menu.Show((host.Name ?? host.Address) + " is offline",
-                $"The PC at {host.Address} did not answer. Check that it is on, awake and that Sunshine is running." +
-                (canWake ? " If Wake-on-LAN is enabled in its BIOS and network card, the TV can wake it." : ""),
+            items.Add(new MenuItem(T("Try again"), () => ShowApps(host)) { Icon = "search" });
+            items.Add(new MenuItem(T("Forget this PC"), () => ForgetHost(host)) { Icon = "trash" });
+            items.Add(new MenuItem(T("Back"), () => ShowHosts()));
+            _menu.Show(T("{0} is offline", host.Name ?? host.Address),
+                T("The PC at {0} did not answer. Check that it is on, awake and that its host (Sunshine, Apollo or Vibepollo) is running.", host.Address) +
+                (canWake ? " " + T("If Wake-on-LAN is enabled in its BIOS and network card, the TV can wake it.") : ""),
                 items, () => ShowHosts(), 0, infoLines: 3, icon: "pc");
         }
 
@@ -259,8 +263,8 @@ namespace Moonlight.Tpk
             Action stop = () => { cts.Cancel(); if (_wakeCts == cts) _wakeCts = null; ShowHosts(); };
             _screen = "message";
             ShowLayer(grid: false);
-            _hints.Set(("OK", "Select"), ("BACK", "Stop waiting"));
-            _menu.Show("Waking " + name, WakeInfo(host, 0), new List<MenuItem> { new MenuItem("Stop waiting", stop) { Icon = "power" } },
+            _hints.Set(("OK", T("Select")), ("BACK", T("Stop waiting")));
+            _menu.Show(T("Waking {0}", name), WakeInfo(host, 0), new List<MenuItem> { new MenuItem(T("Stop waiting"), stop) { Icon = "power" } },
                 stop, 0, infoLines: 3, icon: "pc");
             Log.Info($"wake-on-lan: waking {name} ({host.Mac})");
             Background(async () =>
@@ -291,7 +295,7 @@ namespace Moonlight.Tpk
                         {
                             if (_wakeCts != cts) return;
                             _wakeCts = null;
-                            _toast.Show(name + " is awake");
+                            _toast.Show(T("{0} is awake", name));
                             ShowApps(host);
                         });
                         return;
@@ -305,30 +309,30 @@ namespace Moonlight.Tpk
                 {
                     if (_wakeCts != cts) return;
                     _wakeCts = null;
-                    _hints.Set(("▲▼", "Choose"), ("OK", "Select"), ("BACK", "Back"));
-                    _menu.Show(name + " did not wake up",
-                        $"No answer in {WakeTimeoutMs / 60000} minutes. Wake-on-LAN has to be enabled in the PC's BIOS or UEFI and in its " +
-                        "network card (\"Wake on Magic Packet\"), and the PC must be on a cable: over Wi-Fi most PCs cannot be woken.",
+                    _hints.Set(("▲▼", T("Choose")), ("OK", T("Select")), ("BACK", T("Back")));
+                    _menu.Show(T("{0} did not wake up", name),
+                        T("No answer in {0} minutes. Wake-on-LAN has to be enabled in the PC's BIOS or UEFI and in its " +
+                          "network card (\"Wake on Magic Packet\"), and the PC must be on a cable: over Wi-Fi most PCs cannot be woken.", WakeTimeoutMs / 60000),
                         new List<MenuItem>
                         {
-                            new MenuItem("Send it again and wait", () => WakeHost(host)) { Icon = "power" },
-                            new MenuItem("Try to connect", () => ShowApps(host)) { Icon = "search" },
-                            new MenuItem("Back", () => ShowHosts()),
+                            new MenuItem(T("Send it again and wait"), () => WakeHost(host)) { Icon = "power" },
+                            new MenuItem(T("Try to connect"), () => ShowApps(host)) { Icon = "search" },
+                            new MenuItem(T("Back"), () => ShowHosts()),
                         }, () => ShowHosts(), 0, infoLines: 4, icon: "pc");
                 });
             });
         }
 
         static string WakeInfo(SavedHost host, long elapsedMs) =>
-            $"Wake-on-LAN packet sent to {host.Mac}. Waiting for the PC to answer: {elapsedMs / 1000} s of {WakeTimeoutMs / 1000}." +
-            " Vibelight opens its apps as soon as it does.";
+            T("Wake-on-LAN packet sent to {0}. Waiting for the PC to answer: {1} s of {2}. Vibelight opens its apps as soon as it does.",
+              host.Mac, elapsedMs / 1000, WakeTimeoutMs / 1000);
 
         void ForgetHost(SavedHost host)
         {
             _store.Remove(host);
             _hostState.TryRemove(HostKey(host.Address, host.HttpPort), out _);
             Background(async () => { try { using var http = NewHttp(host); await http.UnpairAsync(); } catch { } });
-            _toast.Show((host.Name ?? host.Address) + " forgotten");
+            _toast.Show(T("{0} forgotten", host.Name ?? host.Address));
             ShowHosts(0, 0);
         }
 
@@ -337,12 +341,13 @@ namespace Moonlight.Tpk
             var hosts = _store.All();
             _screen = "message";
             ShowLayer(grid: false);
-            _hints.Set(("▲▼", "Choose"), ("OK", "Select"), ("BACK", "Cancel"));
-            _menu.Show("Forget all PCs?", $"{hosts.Count} paired PC{(hosts.Count == 1 ? "" : "s")} will have to be paired again with a PIN.",
+            _hints.Set(("▲▼", T("Choose")), ("OK", T("Select")), ("BACK", T("Cancel")));
+            _menu.Show(T("Forget all PCs?"),
+                hosts.Count == 1 ? T("The paired PC will have to be paired again with a PIN.") : T("{0} paired PCs will have to be paired again with a PIN.", hosts.Count),
                 new List<MenuItem>
                 {
-                    new MenuItem("Cancel", back),
-                    new MenuItem("Forget them all", () =>
+                    new MenuItem(T("Cancel"), back),
+                    new MenuItem(T("Forget them all"), () =>
                     {
                         foreach (var host in hosts)
                         {
@@ -352,7 +357,7 @@ namespace Moonlight.Tpk
                             Background(async () => { try { using var http = NewHttp(h); await http.UnpairAsync(); } catch { } });
                         }
                         Log.Info($"hosts: forgot all {hosts.Count}");
-                        _toast.Show(hosts.Count == 1 ? "1 PC forgotten" : $"{hosts.Count} PCs forgotten");
+                        _toast.Show(hosts.Count == 1 ? T("1 PC forgotten") : T("{0} PCs forgotten", hosts.Count));
                         ShowHosts(0, 0);
                     }) { Icon = "trash" },
                 }, back, 0, infoLines: 2, icon: "trash");
@@ -362,33 +367,33 @@ namespace Moonlight.Tpk
         {
             _screen = "add";
             ShowLayer(grid: false);
-            _hints.Set(("0-9", "Type"), ("▶", "Dot"), ("◀", "Delete"), ("OK", "Connect"), ("BACK", "Back"));
+            _hints.Set(("0-9", T("Type")), ("▶", T("Dot")), ("◀", T("Delete")), ("OK", T("Connect")), ("BACK", T("Back")));
             string address = "", port = "47989";
             var items = new List<MenuItem>
             {
-                new MenuItem("IP address")
+                new MenuItem(T("IP address"))
                 {
-                    Value = () => address.Length == 0 ? "type with the number keys" : address + "▏",
+                    Value = () => address.Length == 0 ? T("type with the number keys") : address + "▏",
                     Type = c => { if (address.Length < 60) address += c; },
                     Erase = () => { if (address.Length > 0) address = address.Substring(0, address.Length - 1); },
                 },
-                new MenuItem("Port")
+                new MenuItem(T("Port"))
                 {
                     Value = () => port + "▏",
                     Type = c => { if (char.IsDigit(c) && port.Length < 5) port += c; },
                     Erase = () => { if (port.Length > 0) port = port.Substring(0, port.Length - 1); },
                 },
             };
-            items.Add(new MenuItem("Connect", () =>
+            items.Add(new MenuItem(T("Connect"), () =>
             {
-                if (address.Length == 0 || !int.TryParse(port, out int p) || p <= 0 || p > 65535) { _toast.Show("Type the PC's address first"); return; }
+                if (address.Length == 0 || !int.TryParse(port, out int p) || p <= 0 || p > 65535) { _toast.Show(T("Type the PC's address first")); return; }
                 var saved = _store.Find(address, p);
                 if (saved != null && saved.ServerCertificate != null) ShowApps(saved);
                 else ShowPair(address, p, address);
             }) { Icon = "play" });
-            _menu.Show("Add a PC",
-                "Number keys type digits, ▶ adds a dot and ◀ deletes; a USB keyboard also works. Sunshine's port is 47989 unless you changed it. " +
-                "The PC's address is in Sunshine's Web UI and in Windows' network settings.",
+            _menu.Show(T("Add a PC"),
+                T("Number keys type digits, ▶ adds a dot and ◀ deletes; a USB keyboard also works. Sunshine's port is 47989 unless you changed it. " +
+                  "The PC's address is in Sunshine's Web UI and in Windows' network settings."),
                 items, () => ShowHosts(), 0, infoLines: 3, icon: "add");
         }
 
@@ -396,10 +401,10 @@ namespace Moonlight.Tpk
 
         void ShowPair(string address, int port, string name)
         {
-            if (_identity == null) { _toast.Show("The client certificate is not ready yet"); return; }
+            if (_identity == null) { _toast.Show(T("The client certificate is not ready yet")); return; }
             _screen = "pair";
             ShowLayer(grid: false);
-            _hints.Set(("OK", "Cancel"), ("BACK", "Cancel"));
+            _hints.Set(("OK", T("Cancel")), ("BACK", T("Cancel")));
             string pin = Pairing.NewPin();
             var cts = new CancellationTokenSource();
             Action cancel = () =>
@@ -411,10 +416,10 @@ namespace Moonlight.Tpk
                 Background(async () => { using var h = new NvHttp(address, identity, port); await Pairing.AbortAsync(h, DeviceName); });
             };
             // The Web UI is on the HTTP port + 1 (47990 for 47989; Sunshine instances with other ports keep that offset).
-            _menu.Show("Pair with " + name,
-                $"On the PC, open the Web UI of this host (https://{address}:{port + 1}), go to PIN and enter this code. This TV appears as “{DeviceName}”. " +
-                "Pairing is needed only once.",
-                new List<MenuItem> { new MenuItem("Cancel", cancel) }, cancel, 0, infoLines: 3, icon: "lock",
+            _menu.Show(T("Pair with {0}", name),
+                T("On the PC, open the Web UI of this host (https://{0}:{1}), go to PIN and enter this code. This TV appears as “{2}”. " +
+                  "Pairing is needed only once.", address, port + 1, DeviceName),
+                new List<MenuItem> { new MenuItem(T("Cancel"), cancel) }, cancel, 0, infoLines: 3, icon: "lock",
                 hero: string.Join("  ", pin.ToCharArray()));
             Log.Info($"pairing: {name} at {address}:{port}, PIN shown; its Web UI should be on port {port + 1}");
             Background(async () =>
@@ -430,12 +435,12 @@ namespace Moonlight.Tpk
                     saved.Name = info.HostName ?? name;
                     saved.Mac = info.Mac;
                     _store.Save(saved);
-                    _hostState[HostKey(address, port)] = new HostState { Text = "Online", Color = Theme.Green, Online = true, Paired = true, Info = info };
+                    _hostState[HostKey(address, port)] = new HostState { Text = T("Online"), Color = Theme.Green, Online = true, Paired = true, Info = info };
                     Log.Info($"paired with {saved.Name} at {address}:{port}");
                     Post(() =>
                     {
                         if (cts.IsCancellationRequested) return;
-                        _toast.Show("Paired with " + saved.Name);
+                        _toast.Show(T("Paired with {0}", saved.Name));
                         ShowApps(saved);
                     });
                 }
@@ -443,7 +448,7 @@ namespace Moonlight.Tpk
                 {
                     if (cts.IsCancellationRequested) return;
                     Log.Warn("pairing: " + e.Message);
-                    Post(() => ShowMessage("Pairing failed", e.Message, () => ShowHosts(0, 0), "lock"));
+                    Post(() => ShowMessage(T("Pairing failed"), e.Message, () => ShowHosts(0, 0), "lock"));
                 }
             });
         }
@@ -454,8 +459,8 @@ namespace Moonlight.Tpk
         {
             _screen = "connecting";
             ShowLayer(grid: false);
-            _hints.Set(("BACK", "Back"));
-            _menu.Show(host.Name ?? host.Address, "Connecting to " + host.Address + "…", new List<MenuItem>(), () => ShowHosts(), icon: "pc");
+            _hints.Set(("BACK", T("Back")));
+            _menu.Show(host.Name ?? host.Address, T("Connecting to {0}…", host.Address), new List<MenuItem>(), () => ShowHosts(), icon: "pc");
             Background(async () =>
             {
                 try
@@ -470,7 +475,8 @@ namespace Moonlight.Tpk
                     var apps = await http.GetAppListAsync();
                     var st = StateOf(host);
                     st.Info = info; st.Online = true; st.Paired = true;
-                    st.Text = info.CurrentGame != 0 ? "Playing" : "Online";
+                    st.Offline = false;
+                    st.Text = info.CurrentGame != 0 ? T("Playing") : T("Online");
                     st.Color = info.CurrentGame != 0 ? Theme.Accent : Theme.Green;
                     Post(() => { if (_screen == "connecting") ShowAppList(host, info, apps); });
                 }
@@ -481,7 +487,7 @@ namespace Moonlight.Tpk
                     {
                         if (_screen != "connecting") return;
                         var st = StateOf(host);
-                        st.Text = "Offline"; st.Color = Theme.Faint; st.Online = false; st.Info = null;
+                        st.Text = T("Offline"); st.Color = Theme.Faint; st.Online = false; st.Offline = true; st.Info = null;
                         OfflineOrWake(host);
                     });
                 }
@@ -502,11 +508,11 @@ namespace Moonlight.Tpk
             string running = apps.FirstOrDefault(a => a.Id == info.CurrentGame)?.Title;
             _headerTitle.Text = host.Name ?? host.Address;
             _headerSub.Text = $"{info.HostKind} {info.AppVersion} · {host.Address}" +
-                              (running != null ? " · playing " + running : "") +
-                              (info.MayLaunch ? "" : " · may not start apps");
+                              (running != null ? " · " + T("playing {0}", running) : "") +
+                              (info.MayLaunch ? "" : " · " + T("may not start apps"));
             if (!info.MayLaunch)
-                _toast.Show("This PC lets the TV watch, not start apps: allow it in its Web UI (Client Management)", 8000);
-            _hints.Set(("◀▶▲▼", "Move"), ("OK", "Play"), ("BACK", "PCs"));
+                _toast.Show(T("This PC lets the TV watch, not start apps: allow it in its Web UI (Client Management)"), 8000);
+            _hints.Set(("◀▶▲▼", T("Move")), ("OK", T("Play")), ("BACK", T("PCs")));
 
             _grid.Clear();
             _grid.ViewTop = 330;
@@ -518,23 +524,23 @@ namespace Moonlight.Tpk
             if (running != null)
             {
                 var runningApp = apps.First(a => a.Id == info.CurrentGame);
-                ActionTile(bar, "play", "Resume " + running, () => StartStream(host, runningApp));
-                ActionTile(bar, "stop", "Quit " + running, () =>
+                ActionTile(bar, "play", T("Resume {0}", running), () => StartStream(host, runningApp));
+                ActionTile(bar, "stop", T("Quit {0}", running), () =>
                 {
-                    _toast.Show("Quitting " + running + "…");
+                    _toast.Show(T("Quitting {0}…", running));
                     Background(async () =>
                     {
                         string error = null;
                         try { using var http = NewHttp(host); await http.CancelAsync(); }
                         catch (Exception e) { Log.Warn("quit: " + e.Message); error = e.Message; }
                         // Apollo/Vibepollo refuse it without the launch permission, and say how to fix it.
-                        Post(() => { ShowApps(host); if (error != null) _toast.Show("Could not quit: " + error, 8000); });
+                        Post(() => { ShowApps(host); if (error != null) _toast.Show(T("Could not quit: {0}", error), 8000); });
                     });
                 });
             }
             ActionTile(bar, "settings", $"{c.Height}p{c.Fps} · {c.BitrateKbps / 1000} Mbps", () => ShowSettings(() => ShowAppList(host, info, apps, 0, running != null ? 2 : 0)));
-            ActionTile(bar, "star", "Organize apps", () => ShowOrganizeApps(host, info, apps));
-            ActionTile(bar, "trash", "Forget this PC", () => ForgetHost(host));
+            ActionTile(bar, "star", T("Organize apps"), () => ShowOrganizeApps(host, info, apps));
+            ActionTile(bar, "trash", T("Forget this PC"), () => ForgetHost(host));
 
             const int perRow = 7, tw = 210, th = 280;
             TileRow row = null;
@@ -542,7 +548,7 @@ namespace Moonlight.Tpk
             var posters = new List<(AppEntry app, ImageView image, TextLabel initial)>();
             foreach (var a in shown)
             {
-                if (index % perRow == 0) row = _grid.AddRow(index == 0 ? "Apps" : null, 400 + (index / perRow) * (th + 44), tw, th, 32);
+                if (index % perRow == 0) row = _grid.AddRow(index == 0 ? T("Apps") : null, 400 + (index / perRow) * (th + 44), tw, th, 32);
                 var app = a;
                 var tile = new View();
                 var initial = Kit.Label(0, 30, tw, 150, app.Title.Length > 0 ? app.Title.Substring(0, 1).ToUpperInvariant() : "?", 96, Theme.Faint, true, HorizontalAlignment.Center);
@@ -555,7 +561,7 @@ namespace Moonlight.Tpk
                 var band = Kit.Box(8, th - 70, tw - 16, 62, new Color(0f, 0f, 0f, 0.66f), 14);
                 band.Add(Kit.Label(10, 0, tw - 36, 62, app.Title, 22, Theme.Text, true, HorizontalAlignment.Center));
                 tile.Add(band);
-                if (app.Id == info.CurrentGame) tile.Add(Kit.Pill(10, 10, "Running", Theme.Green, 20));
+                if (app.Id == info.CurrentGame) tile.Add(Kit.Pill(10, 10, T("Running"), Theme.Green, 20));
                 if (host.Favorites.Contains(app.Key)) tile.Add(Kit.Icon("star", tw - 52, 12, 40, new Color(1f, 0.8f, 0.25f, 1f)));
                 if (host.Hidden.Contains(app.Key)) tile.Opacity = 0.45f;
                 _grid.Add(row, tile, () => StartStream(host, app));
@@ -563,7 +569,7 @@ namespace Moonlight.Tpk
                 index++;
             }
             if (shown.Count == 0)
-                _grid.Root.Add(Kit.Label(Theme.Margin, 420, 1680, 60, apps.Count == 0 ? "This PC has no apps in Sunshine yet." : "All of this PC's apps are hidden (Organize apps).", 30, Theme.Dim));
+                _grid.Root.Add(Kit.Label(Theme.Margin, 420, 1680, 60, apps.Count == 0 ? T("This PC has no apps to stream yet.") : T("All of this PC's apps are hidden (Organize apps)."), 30, Theme.Dim));
 
             _grid.Layout();
             if (focusCol < 0) focusCol = Math.Max(0, shown.FindIndex(a => a.Id == info.CurrentGame));
@@ -582,8 +588,8 @@ namespace Moonlight.Tpk
         {
             _screen = "organize";
             ShowLayer(grid: false);
-            _hints.Set(("▲▼", "Choose"), ("◀▶", "Change"), ("BACK", "Done"));
-            string State(AppEntry a) => host.Favorites.Contains(a.Key) ? "Favorite" : host.Hidden.Contains(a.Key) ? "Hidden" : "Normal";
+            _hints.Set(("▲▼", T("Choose")), ("◀▶", T("Change")), ("BACK", T("Done")));
+            string State(AppEntry a) => host.Favorites.Contains(a.Key) ? T("Favorite") : host.Hidden.Contains(a.Key) ? T("Hidden") : T("Normal");
             void Cycle(AppEntry a, int d)
             {
                 int state = host.Favorites.Contains(a.Key) ? 1 : host.Hidden.Contains(a.Key) ? 2 : 0;
@@ -594,27 +600,27 @@ namespace Moonlight.Tpk
                 else if (state == 2) host.Hidden.Add(a.Key);
                 try { _store.Save(host); } catch (Exception e) { Log.Warn("organize apps: " + e.Message); }
             }
-            var showHidden = new MenuItem("Show hidden apps")
+            var showHidden = new MenuItem(T("Show hidden apps"))
             {
-                Value = () => _showHiddenApps ? "On" : "Off", Change = d => _showHiddenApps = !_showHiddenApps,
-                Help = "Hidden apps are left out of the list; with this on they show, dimmed, until the app closes.",
+                Value = () => _showHiddenApps ? T("On") : T("Off"), Change = d => _showHiddenApps = !_showHiddenApps,
+                Help = T("Hidden apps are left out of the list; with this on they show, dimmed, until the app closes."),
             };
             showHidden.Activate = () => { _showHiddenApps = !_showHiddenApps; _menu.Redraw(); };
-            var items = new List<MenuItem> { showHidden, MenuItem.Section("Apps on " + (host.Name ?? host.Address)) };
+            var items = new List<MenuItem> { showHidden, MenuItem.Section(T("Apps on {0}", host.Name ?? host.Address)) };
             foreach (var a in apps)
             {
                 var app = a;
                 var item = new MenuItem(app.Title)
                 {
                     Value = () => State(app), Change = d => Cycle(app, d),
-                    Help = "Favorite: first in the list, with a star. Hidden: left out of the list (Show hidden apps brings them back). The app on the PC does not change.",
+                    Help = T("Favorite: first in the list, with a star. Hidden: left out of the list (Show hidden apps brings them back). The app on the PC does not change."),
                 };
                 item.Activate = () => { Cycle(app, 1); _menu.Redraw(); };
                 items.Add(item);
             }
             Action done = () => ShowAppList(host, info, apps, 0, 0);
-            items.Add(new MenuItem("Done", done));
-            _menu.Show("Organize apps", "Favorites first, hidden apps out of the way.", items, done, 0, icon: "star");
+            items.Add(new MenuItem(T("Done"), done));
+            _menu.Show(T("Organize apps"), T("Favorites first, hidden apps out of the way."), items, done, 0, icon: "star");
         }
 
         /// <summary>Box art from the host, cached in data/boxart; tiles show the title's initial until it arrives.</summary>
@@ -662,8 +668,8 @@ namespace Moonlight.Tpk
         {
             _screen = "message";
             ShowLayer(grid: false);
-            _hints.Set(("OK", "OK"), ("BACK", "Back"));
-            _menu.Show(title, text, new List<MenuItem> { new MenuItem("OK", back) }, back, 0, infoLines: 6, icon: icon);
+            _hints.Set(("OK", T("OK")), ("BACK", T("Back")));
+            _menu.Show(title, text, new List<MenuItem> { new MenuItem(T("OK"), back) }, back, 0, infoLines: 6, icon: icon);
         }
 
         // ---------------------------------------------------------------- settings
@@ -671,9 +677,9 @@ namespace Moonlight.Tpk
         List<MenuItem> SettingsItems(bool forStream)
         {
             var s = _settings;
-            MenuItem Toggle(string label, Func<bool> get, Action<bool> set, string help, string on = "On", string off = "Off")
+            MenuItem Toggle(string label, Func<bool> get, Action<bool> set, string help, string on = null, string off = null)
             {
-                var item = new MenuItem(label) { Value = () => get() ? on : off, Change = d => set(!get()), Help = help };
+                var item = new MenuItem(label) { Value = () => get() ? (on ?? T("On")) : (off ?? T("Off")), Change = d => set(!get()), Help = help };
                 item.Activate = () => { set(!get()); _menu.Redraw(); };
                 return item;
             }
@@ -683,132 +689,156 @@ namespace Moonlight.Tpk
                 item.Activate = () => { change(1); _menu.Redraw(); };
                 return item;
             }
-            var lead = Choice("Video buffer", () => s.LowLatency ? "not used" : s.TargetLeadMs + " ms",
+            var lead = Choice(T("Video buffer"), () => s.LowLatency ? T("not used") : s.TargetLeadMs + " ms",
                 d => { if (!s.LowLatency) s.TargetLeadMs = Settings.Step(Settings.Leads, s.TargetLeadMs, d); },
-                "Only without low latency mode: how far ahead of the player's clock each frame is handed over. Lower is less delay; raise it if the picture stutters.");
+                T("Only without low latency mode: how far ahead of the player's clock each frame is handed over. Lower is less delay; raise it if the picture stutters."));
+            var language = Choice(T("Language"),
+                () => s.Language.Length == 0 ? T("Automatic ({0})", I18n.NameOf(I18n.TvLanguage)) : I18n.NameOf(s.Language),
+                d =>
+                {
+                    // The TV's language (""), then every translation, wrapping around; the screen is drawn again in it.
+                    var codes = new List<string> { "" };
+                    codes.AddRange(I18n.Languages.Select(l => l.code));
+                    int i = Math.Max(0, codes.IndexOf(s.Language));
+                    s.Language = codes[(i + d + codes.Count) % codes.Count];
+                    ApplyLanguage();
+                    Post(() => { if (_screen == "settings") ShowSettings(_settingsBack, T("Language")); });
+                },
+                T("The language of the menus. Automatic follows the TV's own language, and English is used where there is no translation. The log stays in English."));
             var items = new List<MenuItem>
             {
-                MenuItem.Section("Video"),
-                Choice("Resolution", () => $"{Settings.Resolutions[s.Resolution].h}p ({Settings.Resolutions[s.Resolution].w}×{Settings.Resolutions[s.Resolution].h})",
+                MenuItem.Section(T("Video")),
+                Choice(T("Resolution"), () => $"{Settings.Resolutions[s.Resolution].h}p ({Settings.Resolutions[s.Resolution].w}×{Settings.Resolutions[s.Resolution].h})",
                     d => s.Resolution = (s.Resolution + d + Settings.Resolutions.Length) % Settings.Resolutions.Length,
-                    "The picture size the PC encodes. 1080p suits most TVs and networks. 1440p and 4K need a strong PC and a wired network. " +
-                    "A resumed app may keep the size it was started with; quit it on the PC to change it."),
-                Choice("Frame rate", () => s.Fps + " fps", d => s.Fps = Settings.Step(Settings.FrameRates, s.Fps, d),
-                    "Frames per second. 60 is smooth and what most TVs show; 120 needs a 120 Hz TV and input. Less frames also means more delay per frame."),
-                Choice("Bitrate", () => s.BitrateText(), d => s.BitrateKbps = Settings.Step(Settings.Bitrates, s.BitrateKbps, d),
-                    "How much data the stream uses. Higher is sharper. About 20 Mbps for 1080p60, 40-80 for 4K. Lower it if the picture breaks up over Wi-Fi. " +
-                    "Auto works it out from the resolution, frame rate, codec and HDR (brightcraft's formula: 15 Mbps for 1080p60 H.264, 36 for 4K60 HEVC)."),
-                Choice("Video codec", () => s.Codec == VideoCodec.Hevc ? "HEVC (H.265)" : Settings.CodecName(s.Codec),
+                    T("The picture size the PC encodes. 1080p suits most TVs and networks. 1440p and 4K need a strong PC and a wired network. " +
+                      "A resumed app may keep the size it was started with; quit it on the PC to change it.")),
+                Choice(T("Frame rate"), () => s.Fps + " fps", d => s.Fps = Settings.Step(Settings.FrameRates, s.Fps, d),
+                    T("Frames per second. 60 is smooth and what most TVs show; 120 needs a 120 Hz TV and input. Less frames also means more delay per frame.")),
+                Choice(T("Bitrate"), () => s.BitrateText(), d => s.BitrateKbps = Settings.Step(Settings.Bitrates, s.BitrateKbps, d),
+                    T("How much data the stream uses. Higher is sharper. About 20 Mbps for 1080p60, 40-80 for 4K. Lower it if the picture breaks up over Wi-Fi. " +
+                      "Auto works it out from the resolution, frame rate, codec and HDR (brightcraft's formula: 15 Mbps for 1080p60 H.264, 36 for 4K60 HEVC).")),
+                Choice(T("Video codec"), () => s.Codec == VideoCodec.Hevc ? "HEVC (H.265)" : Settings.CodecName(s.Codec),
                     d => s.Codec = (VideoCodec)(((int)s.Codec + d + 3) % 3),
-                    "H.264 works with every PC and has the low-delay fix below. HEVC (H.265) and AV1 give a better picture at the same bitrate " +
-                    "when the PC's GPU can encode them; AV1 needs a recent one (NVIDIA RTX 40, AMD RX 7000, Intel Arc or newer). " +
-                    "If the PC cannot, the stream falls back to HEVC or H.264."),
+                    T("H.264 works with every PC and has the low-delay fix below. HEVC (H.265) and AV1 give a better picture at the same bitrate " +
+                      "when the PC's GPU can encode them; AV1 needs a recent one (NVIDIA RTX 40, AMD RX 7000, Intel Arc or newer). " +
+                      "If the PC cannot, the stream falls back to HEVC or H.264.")),
                 Toggle("HDR", () => s.Hdr, v => s.Hdr = v,
-                    "10-bit HDR10 with HEVC or AV1 (not H.264). The PC must have HDR turned on for its screen (Windows: Settings, Display, Use HDR); " +
-                    "while it is off the picture comes in 10-bit SDR. Turned off by itself when the PC's GPU has no 10-bit encoder."),
-                MenuItem.Section("Latency"),
-                Toggle("Low latency mode", () => s.LowLatency, v => s.LowLatency = v,
-                    "The TV's player shows each frame as soon as it is decoded, without buffering or waiting for a clock. Measured on a Tizen 9 TV: about 15 ms in the player instead of 60+. Recommended."),
-                Toggle("Player game mode", () => s.PlayerGameMode, v => s.PlayerGameMode = v,
-                    "The cloud-gaming mode of the TV's player: a fast decoder, the TV's input-lag picture path and a low-latency sound output. " +
-                    "It cannot be combined with 'Skip picture processing', which is then ignored. If the TV refuses it, the stream starts without it."),
-                Toggle("Skip picture processing", () => s.SkipPictureQuality, v => s.SkipPictureQuality = v,
-                    "Asks the player to bypass the TV's picture-quality processing. Only used with 'Player game mode' off: the player refuses both together."),
-                Toggle("TV game mode", () => s.TvGameMode, v => s.TvGameMode = v,
-                    "Switches the TV to its game picture mode while streaming, which turns off motion smoothing and other slow processing."),
+                    T("10-bit HDR10 with HEVC or AV1 (not H.264). The PC must have HDR turned on for its screen (Windows: Settings, Display, Use HDR); " +
+                      "while it is off the picture comes in 10-bit SDR. Turned off by itself when the PC's GPU has no 10-bit encoder.")),
+                MenuItem.Section(T("Latency")),
+                Toggle(T("Low latency mode"), () => s.LowLatency, v => s.LowLatency = v,
+                    T("The TV's player shows each frame as soon as it is decoded, without buffering or waiting for a clock. Measured on a Tizen 9 TV: about 15 ms in the player instead of 60+. Recommended.")),
+                Toggle(T("Player game mode"), () => s.PlayerGameMode, v => s.PlayerGameMode = v,
+                    T("The cloud-gaming mode of the TV's player: a fast decoder, the TV's input-lag picture path and a low-latency sound output. " +
+                      "It cannot be combined with 'Skip picture processing', which is then ignored. If the TV refuses it, the stream starts without it.")),
+                Toggle(T("Skip picture processing"), () => s.SkipPictureQuality, v => s.SkipPictureQuality = v,
+                    T("Asks the player to bypass the TV's picture-quality processing. Only used with 'Player game mode' off: the player refuses both together.")),
+                Toggle(T("TV game mode"), () => s.TvGameMode, v => s.TvGameMode = v,
+                    T("Switches the TV to its game picture mode while streaming, which turns off motion smoothing and other slow processing.")),
                 lead,
-                MenuItem.Section("Audio and overlay"),
-                Toggle("Sound", () => s.PlayAudioOnHost, v => s.PlayAudioOnHost = v,
-                    "Where the sound plays: on this TV (sent with the stream) or on the PC's own speakers.", "On the PC", "On this TV"),
-                Toggle("Sound output", () => s.AudioInPlayer, v => s.AudioInPlayer = v,
-                    "Low latency: the sound goes through the video player, which in game mode has its own fast output (tens of ms less than the system mixer). " +
-                    "System mixer: the TV's usual sound path, as in versions up to 0.2.", "Low latency", "System mixer"),
-                Toggle("Statistics over the video", () => s.ShowStats, v => s.ShowStats = v,
-                    "Shows frame rate, bitrate, lost frames and the player's delay in the corner while streaming."),
-                Toggle("Summary after the stream", () => s.StreamSummary, v => s.StreamSummary = v,
-                    "When a stream ends, one line with how long it lasted, its frame rate, the frames lost, the round trip and the player's delay (as Artemis shows it)."),
-                MenuItem.Section("Only on some PCs (off by default)"),
-                Toggle("Live bitrate (Vibepollo)", () => s.LiveBitrate, v => s.LiveBitrate = v,
-                    "For a PC with Vibepollo, which changes the bitrate without restarting the stream: the stream menu shows \"Bitrate now\". " +
-                    "When on, the app asks the PC whether it can at the start of each stream; other hosts just say no."),
-                Toggle("Adaptive bitrate (Vibepollo)", () => s.AdaptiveBitrate, v => s.AdaptiveBitrate = v,
-                    "For a PC with Vibepollo: the bitrate goes down by itself while frames are lost (to 70 % each time) and back up when the " +
-                    "network recovers, never above the Bitrate chosen. Other PCs keep it fixed."),
-                Choice("Virtual display (Apollo, Vibepollo)", () => Settings.VirtualDisplays[s.VirtualDisplay],
+                MenuItem.Section(T("Audio and overlay")),
+                Toggle(T("Sound"), () => s.PlayAudioOnHost, v => s.PlayAudioOnHost = v,
+                    T("Where the sound plays: on this TV (sent with the stream) or on the PC's own speakers."), T("On the PC"), T("On this TV")),
+                Toggle(T("Sound output"), () => s.AudioInPlayer, v => s.AudioInPlayer = v,
+                    T("Low latency: the sound goes through the video player, which in game mode has its own fast output (tens of ms less than the system mixer). " +
+                      "System mixer: the TV's usual sound path, as in versions up to 0.2."), T("Low latency"), T("System mixer")),
+                Toggle(T("Statistics over the video"), () => s.ShowStats, v => s.ShowStats = v,
+                    T("Shows frame rate, bitrate, lost frames and the player's delay in the corner while streaming.")),
+                Toggle(T("Summary after the stream"), () => s.StreamSummary, v => s.StreamSummary = v,
+                    T("When a stream ends, one line with how long it lasted, its frame rate, the frames lost, the round trip and the player's delay (as Artemis shows it).")),
+                MenuItem.Section(T("Only on some PCs (off by default)")),
+                Toggle(T("Live bitrate (Vibepollo)"), () => s.LiveBitrate, v => s.LiveBitrate = v,
+                    T("For a PC with Vibepollo, which changes the bitrate without restarting the stream: the stream menu shows \"Bitrate now\". " +
+                      "When on, the app asks the PC whether it can at the start of each stream; other hosts just say no.")),
+                Toggle(T("Adaptive bitrate (Vibepollo)"), () => s.AdaptiveBitrate, v => s.AdaptiveBitrate = v,
+                    T("For a PC with Vibepollo: the bitrate goes down by itself while frames are lost (to 70 % each time) and back up when the " +
+                      "network recovers, never above the Bitrate chosen. Other PCs keep it fixed.")),
+                Choice(T("Virtual display (Apollo, Vibepollo)"), () => T(Settings.VirtualDisplays[s.VirtualDisplay]),
                     d => s.VirtualDisplay = (s.VirtualDisplay + d + Settings.VirtualDisplays.Length) % Settings.VirtualDisplays.Length,
-                    "For a PC with Vibepollo or Apollo. Always: the PC makes a screen of its own for the stream, with its size and refresh rate (as Artemis asks for it). " +
-                    "Never: it streams its real screen. Off: nothing is asked and the PC's own setting decides."),
-                Choice("Render scale (Apollo, Vibepollo)", () => s.ScaleFactor == 100 ? "Off (100 %)" : s.ScaleFactor + " %", d => s.ScaleFactor = Settings.Step(Settings.ScaleFactors, s.ScaleFactor, d),
-                    "With the virtual display of Vibepollo or Apollo: the PC draws at this share of the stream's size and scales it to the stream (Artemis' resolution scale factor). " +
-                    "Above 100 % the picture is sharper and the PC works harder; below, the PC works less."),
-                Toggle("Continuous audio (Vibepollo, OpenStreamMS)", () => s.ContinuousAudio, v => s.ContinuousAudio = v,
-                    "For a PC with Vibepollo or the OpenStreamMS Sunshine (Apollo and Sunshine ignore it): it sends silence instead of leaving gaps, so the TV's sound output never stops and starts. " +
-                    "Versions up to 0.7.0 always asked for it."),
-                MenuItem.Section("Gamepads and mouse"),
-                Toggle("Hold Start for mouse", () => s.PadMouseToggle, v => { s.PadMouseToggle = v; _router.StartTogglesMouse = v; },
-                    "Holding Start on a gamepad for a moment (¾ s), then letting go, switches it between controller and mouse, as in Moonlight. Turn it off if a game needs Start held."),
-                Choice("Scroll with a stick", () => Settings.ScrollSticks[s.ScrollStick],
+                    T("For a PC with Vibepollo or Apollo. Always: the PC makes a screen of its own for the stream, with its size and refresh rate (as Artemis asks for it). " +
+                      "Never: it streams its real screen. Off: nothing is asked and the PC's own setting decides.")),
+                Choice(T("Render scale (Apollo, Vibepollo)"), () => s.ScaleFactor == 100 ? T("Off (100 %)") : s.ScaleFactor + " %", d => s.ScaleFactor = Settings.Step(Settings.ScaleFactors, s.ScaleFactor, d),
+                    T("With the virtual display of Vibepollo or Apollo: the PC draws at this share of the stream's size and scales it to the stream (Artemis' resolution scale factor). " +
+                      "Above 100 % the picture is sharper and the PC works harder; below, the PC works less.")),
+                Toggle(T("Continuous audio (Vibepollo, OpenStreamMS)"), () => s.ContinuousAudio, v => s.ContinuousAudio = v,
+                    T("For a PC with Vibepollo or the OpenStreamMS Sunshine (Apollo and Sunshine ignore it): it sends silence instead of leaving gaps, so the TV's sound output never stops and starts. " +
+                      "Versions up to 0.7.0 always asked for it.")),
+                MenuItem.Section(T("Gamepads and mouse")),
+                Toggle(T("Hold Start for mouse"), () => s.PadMouseToggle, v => { s.PadMouseToggle = v; _router.StartTogglesMouse = v; },
+                    T("Holding Start on a gamepad for a moment (¾ s), then letting go, switches it between controller and mouse, as in Moonlight. Turn it off if a game needs Start held.")),
+                Choice(T("Scroll with a stick"), () => T(Settings.ScrollSticks[s.ScrollStick]),
                     d => { s.ScrollStick = (s.ScrollStick + d + Settings.ScrollSticks.Length) % Settings.ScrollSticks.Length; ApplyInputSettings(); },
-                    "In mouse mode, one stick scrolls (as in Artemis) and the other one moves the pointer. Off: either stick moves it, the one pushed further, as in Moonlight; the D-pad scrolls either way."),
-                Toggle("Remember mouse mode", () => s.RememberMouseMode, v => { s.RememberMouseMode = v; s.MouseModeOn = v && _router.MouseMode; },
-                    "On: the gamepads stay a mouse from one stream to the next, also after closing the app, until switched back (as in Artemis). Off: every stream starts with them as controllers."),
-                Choice("Stick dead zone", () => s.StickDeadzonePct == 0 ? "Off" : s.StickDeadzonePct + " %",
+                    T("In mouse mode, one stick scrolls (as in Artemis) and the other one moves the pointer. Off: either stick moves it, the one pushed further, as in Moonlight; the D-pad scrolls either way.")),
+                Toggle(T("Remember mouse mode"), () => s.RememberMouseMode, v => { s.RememberMouseMode = v; s.MouseModeOn = v && _router.MouseMode; },
+                    T("On: the gamepads stay a mouse from one stream to the next, also after closing the app, until switched back (as in Artemis). Off: every stream starts with them as controllers.")),
+                Choice(T("Stick dead zone"), () => s.StickDeadzonePct == 0 ? T("Off") : s.StickDeadzonePct + " %",
                     d => { s.StickDeadzonePct = Settings.Step(Settings.Deadzones, s.StickDeadzonePct, d); ApplyInputSettings(); },
-                    "For sticks that drift: smaller movements are ignored, and past the dead zone the stick still reaches its full range. Games usually have their own; moonlight-tv uses 7 %."),
-                Toggle("Rumble", () => s.Rumble, v => s.Rumble = v,
-                    "Gamepads that can vibrate do so when the game asks for it."),
-                Toggle("Swap A and B", () => s.FlipAB, v => { s.FlipAB = v; ApplyInputSettings(); },
-                    "For gamepads laid out like Nintendo's: the button marked A reaches the PC as B, and B as A."),
-                Toggle("Swap X and Y", () => s.FlipXY, v => { s.FlipXY = v; ApplyInputSettings(); },
-                    "For gamepads laid out like Nintendo's: the button marked X reaches the PC as Y, and Y as X."),
-                Toggle("Mouse for games", () => s.MouseRelative, v => s.MouseRelative = v, MouseHelp),
-                Toggle("Swap mouse buttons", () => s.SwapMouseButtons, v => s.SwapMouseButtons = v,
-                    "The left and right buttons of a mouse on the TV are swapped, for left-handed use."),
-                Toggle("Reverse the mouse wheel", () => s.ReverseScroll, v => s.ReverseScroll = v,
-                    "A mouse wheel on the TV scrolls the other way (moonlight-qt's reverse scrolling)."),
-                Toggle("View only", () => s.ViewOnly, v => s.ViewOnly = v,
-                    "Nothing you press (gamepads, keyboard, mouse) reaches the PC: for watching someone play there (moonlight-tv's view-only mode). BACK and the menu combination still work."),
-                MenuItem.Section("Advanced"),
-                Toggle("H.264: decode without reordering", () => s.PatchSps, v => s.PatchSps = v,
-                    "Adds max_num_reorder_frames = 0 to the stream when the PC's encoder leaves it out, so the decoder does not hold frames back."),
-                Toggle("Decoder headroom", () => s.DecoderHeadroom, v => s.DecoderHeadroom = v,
-                    "Sets the decoder up for at least 1080p, so the picture still shows when the PC sends a bigger size than asked (for example a resumed app)."),
-                Toggle("Reconnect by itself", () => s.AutoReconnect, v => s.AutoReconnect = v,
-                    "When the connection drops (Wi-Fi, the PC busy for a moment), the stream starts again on its own a few times before giving up."),
-                Toggle("Connection warnings", () => s.ConnectionWarnings, v => s.ConnectionWarnings = v,
-                    "A notice at the bottom of the picture while the network loses frames (Moonlight's \"slow connection\"), as a hint to lower the bitrate."),
-                Toggle("Keep the TV on", () => s.KeepAwake, v => s.KeepAwake = v,
-                    "The TV's screen stays on while streaming, even after hours without a remote key (only a gamepad or a mouse in use), as moonlight-qt and moonlight-tv do."),
-                MenuItem.Section("PCs and apps"),
-                Toggle("Close the app on the PC", () => s.QuitAppAfter, v => s.QuitAppAfter = v,
-                    "Disconnecting also quits the game or app on the PC, so it does not keep running there."),
-                Toggle("Optimize game settings", () => s.OptimizeGameSettings, v => s.OptimizeGameSettings = v,
-                    "Lets the PC change its own resolution to the stream's (Sunshine does it when its display device settings are set up) and some games' settings."),
-                Choice("App order", () => Settings.AppOrders[s.AppOrder], d => s.AppOrder = (s.AppOrder + d + Settings.AppOrders.Length) % Settings.AppOrders.Length,
-                    "The order of a PC's apps: as Sunshine lists them, or by name. Favorites (Organize apps, in a PC's app list) come first either way."),
-                new MenuItem("Controls", () => ShowControls(() => ShowSettings(_settingsBack), false)) { Help = "What each button of the remote, a gamepad, a keyboard and a mouse does." },
-                new MenuItem("Forget all PCs", () => ConfirmForgetAll(() => ShowSettings(_settingsBack))) { Icon = "trash", Help = "Removes every paired PC from this TV; each one has to be paired again." },
-                new MenuItem("Restore the defaults", () =>
+                    T("For sticks that drift: smaller movements are ignored, and past the dead zone the stick still reaches its full range. Games usually have their own; moonlight-tv uses 7 %.")),
+                Toggle(T("Rumble"), () => s.Rumble, v => s.Rumble = v,
+                    T("Gamepads that can vibrate do so when the game asks for it.")),
+                Toggle(T("Swap A and B"), () => s.FlipAB, v => { s.FlipAB = v; ApplyInputSettings(); },
+                    T("For gamepads laid out like Nintendo's: the button marked A reaches the PC as B, and B as A.")),
+                Toggle(T("Swap X and Y"), () => s.FlipXY, v => { s.FlipXY = v; ApplyInputSettings(); },
+                    T("For gamepads laid out like Nintendo's: the button marked X reaches the PC as Y, and Y as X.")),
+                Toggle(T("Mouse for games"), () => s.MouseRelative, v => s.MouseRelative = v, MouseHelp),
+                Toggle(T("Swap mouse buttons"), () => s.SwapMouseButtons, v => s.SwapMouseButtons = v,
+                    T("The left and right buttons of a mouse on the TV are swapped, for left-handed use.")),
+                Toggle(T("Reverse the mouse wheel"), () => s.ReverseScroll, v => s.ReverseScroll = v,
+                    T("A mouse wheel on the TV scrolls the other way (moonlight-qt's reverse scrolling).")),
+                Toggle(T("View only"), () => s.ViewOnly, v => s.ViewOnly = v,
+                    T("Nothing you press (gamepads, keyboard, mouse) reaches the PC: for watching someone play there (moonlight-tv's view-only mode). BACK and the menu combination still work.")),
+                MenuItem.Section(T("Advanced")),
+                Toggle(T("H.264: decode without reordering"), () => s.PatchSps, v => s.PatchSps = v,
+                    T("Adds max_num_reorder_frames = 0 to the stream when the PC's encoder leaves it out, so the decoder does not hold frames back.")),
+                Toggle(T("Decoder headroom"), () => s.DecoderHeadroom, v => s.DecoderHeadroom = v,
+                    T("Sets the decoder up for at least 1080p, so the picture still shows when the PC sends a bigger size than asked (for example a resumed app).")),
+                Toggle(T("Reconnect by itself"), () => s.AutoReconnect, v => s.AutoReconnect = v,
+                    T("When the connection drops (Wi-Fi, the PC busy for a moment), the stream starts again on its own a few times before giving up.")),
+                Toggle(T("Connection warnings"), () => s.ConnectionWarnings, v => s.ConnectionWarnings = v,
+                    T("A notice at the bottom of the picture while the network loses frames (Moonlight's \"slow connection\"), as a hint to lower the bitrate.")),
+                Toggle(T("Keep the TV on"), () => s.KeepAwake, v => s.KeepAwake = v,
+                    T("The TV's screen stays on while streaming, even after hours without a remote key (only a gamepad or a mouse in use), as moonlight-qt and moonlight-tv do.")),
+                MenuItem.Section(T("PCs and apps")),
+                Toggle(T("Close the app on the PC"), () => s.QuitAppAfter, v => s.QuitAppAfter = v,
+                    T("Disconnecting also quits the game or app on the PC, so it does not keep running there.")),
+                Toggle(T("Optimize game settings"), () => s.OptimizeGameSettings, v => s.OptimizeGameSettings = v,
+                    T("Lets the PC change its own resolution to the stream's (Sunshine does it when its display device settings are set up) and some games' settings.")),
+                Choice(T("App order"), () => T(Settings.AppOrders[s.AppOrder]), d => s.AppOrder = (s.AppOrder + d + Settings.AppOrders.Length) % Settings.AppOrders.Length,
+                    T("The order of a PC's apps: as the PC lists them, or by name. Favorites (Organize apps, in a PC's app list) come first either way.")),
+                new MenuItem(T("Forget all PCs"), () => ConfirmForgetAll(() => ShowSettings(_settingsBack))) { Icon = "trash", Help = T("Removes every paired PC from this TV; each one has to be paired again.") },
+                MenuItem.Section(T("Interface")),
+                language,
+                new MenuItem(T("Controls"), () => ShowControls(() => ShowSettings(_settingsBack), false)) { Help = T("What each button of the remote, a gamepad, a keyboard and a mouse does.") },
+                new MenuItem(T("Restore the defaults"), () =>
                 {
+                    string before = s.Language;
                     s.CopyFrom(Settings.Defaults());
                     ApplyInputSettings();
-                    _menu.Redraw();
-                    _toast.Show("Default settings restored");
-                }) { Help = "Puts every setting back to how the app came." },
+                    if (s.Language != before)
+                    {
+                        ApplyLanguage();
+                        Post(() => { if (_screen == "settings") ShowSettings(_settingsBack, T("Restore the defaults")); });
+                    }
+                    else _menu.Redraw();
+                    _toast.Show(T("Default settings restored"));
+                }) { Help = T("Puts every setting back to how the app came.") },
             };
             return items;
         }
 
         Action _settingsBack;
 
-        void ShowSettings(Action back)
+        /// <summary>The settings screen; focus: the label of the row to select (after the language changed).</summary>
+        void ShowSettings(Action back, string focus = null)
         {
             _settingsBack = back;
             _screen = "settings";
             ShowLayer(grid: false);
-            _hints.Set(("▲▼", "Choose"), ("◀▶", "Change"), ("BACK", "Save and return"));
+            _hints.Set(("▲▼", T("Choose")), ("◀▶", T("Change")), ("BACK", T("Save and return")));
             Action done = () => { _settings.Save(); back(); };
-            _menu.Show("Settings", null, SettingsItems(false), done, 1, icon: "settings");
+            var items = SettingsItems(false);
+            int selected = focus == null ? 1 : Math.Max(1, items.FindIndex(i => !i.Header && i.Label == focus));
+            _menu.Show(T("Settings"), null, items, done, selected, icon: "settings");
         }
 
         // ---------------------------------------------------------------- controls
@@ -817,28 +847,28 @@ namespace Moonlight.Tpk
         void ShowControls(Action back, bool side)
         {
             if (!side) { _screen = "settings"; ShowLayer(grid: false); }
-            _hints.Set(("▲▼", "Choose"), ("BACK", "Back"));
+            _hints.Set(("▲▼", T("Choose")), ("BACK", T("Back")));
             MenuItem Row(string control, string action, string help = null) => new MenuItem(control) { Value = () => action, Help = help };
             var items = new List<MenuItem>
             {
-                MenuItem.Section("Remote"),
-                Row("Arrows and OK", "Move and choose"),
-                Row("BACK", "Back · stream menu", "In the menus it goes back. While streaming it opens the stream menu; on the PC list, twice exits."),
-                MenuItem.Section("Gamepad"),
-                Row("Start+Back+LB+RB", "Stream menu"),
-                Row("Hold Start ¾ s", "Controller / mouse", "Let go after a moment. In mouse mode either stick moves the pointer, A/B/X click left/right/middle, " +
-                    "LB/RB go back/forward, the D-pad scrolls, Back is Escape and Y opens the keyboard."),
-                MenuItem.Section("Keyboard (Ctrl+Alt+Shift and…)"),
-                Row("Q", "End the stream"),
-                Row("S", "Statistics"),
-                Row("Z", "Let go of the mouse"),
-                Row("M", "Mouse: games / desktop"),
-                MenuItem.Section("Mouse"),
-                Row("Games", "Held, sends movement", MouseHelp),
-                Row("Desktop", "Sends the position", MouseHelp),
-                new MenuItem("Back", back),
+                MenuItem.Section(T("Remote")),
+                Row(T("Arrows and OK"), T("Move and choose")),
+                Row("BACK", T("Back · stream menu"), T("In the menus it goes back. While streaming it opens the stream menu; on the PC list, twice exits.")),
+                MenuItem.Section(T("Gamepad")),
+                Row("Start+Back+LB+RB", T("Stream menu")),
+                Row(T("Hold Start ¾ s"), T("Controller / mouse"), T("Let go after a moment. In mouse mode either stick moves the pointer, A/B/X click left/right/middle, " +
+                    "LB/RB go back/forward, the D-pad scrolls, Back is Escape and Y opens the keyboard.")),
+                MenuItem.Section(T("Keyboard (Ctrl+Alt+Shift and…)")),
+                Row("Q", T("End the stream")),
+                Row("S", T("Statistics")),
+                Row("Z", T("Let go of the mouse")),
+                Row("M", T("Mouse: games / desktop")),
+                MenuItem.Section(T("Mouse")),
+                Row(T("Games"), T("Held, sends movement"), MouseHelp),
+                Row(T("Desktop"), T("Sends the position"), MouseHelp),
+                new MenuItem(T("Back"), back),
             };
-            _menu.Show("Controls", side ? null : "From the stream menu too (BACK while streaming).", items, back, 1, infoLines: 1, icon: side ? null : "gamepad", side: side);
+            _menu.Show(T("Controls"), side ? null : T("From the stream menu too (BACK while streaming)."), items, back, 1, infoLines: 1, icon: side ? null : "gamepad", side: side);
         }
 
         // ---------------------------------------------------------------- input test
@@ -847,15 +877,15 @@ namespace Moonlight.Tpk
         {
             _screen = "input";
             ShowLayer(grid: false);
-            _hints.Set(("BACK", "Back (B on a gamepad)"));
+            _hints.Set(("BACK", T("Back (B on a gamepad)")));
             _inputLog.Clear();
-            _menu.Show("Input test", InputTestText(), new List<MenuItem> { new MenuItem("Back", () => ShowHosts(1, 2)) },
+            _menu.Show(T("Input test"), InputTestText(), new List<MenuItem> { new MenuItem(T("Back"), () => ShowHosts(1, 2)) },
                 () => ShowHosts(1, 2), 0, infoLines: 18, icon: "gamepad");
         }
 
         string InputTestText() =>
-            "Press keys on the remote, a keyboard or a gamepad.\n\nGamepads (evdev): " + _router.Describe() + "\n" + _pads.Diagnostics +
-            "\n\nLast events:\n" + string.Join("\n", _inputLog);
+            T("Press keys on the remote, a keyboard or a gamepad.") + "\n\n" + T("Gamepads (evdev): {0}", _router.Describe(true)) + "\n" + _pads.Diagnostics +
+            "\n\n" + T("Last events:") + "\n" + string.Join("\n", _inputLog);
 
         void InputEvent(string line)
         {
@@ -872,7 +902,7 @@ namespace Moonlight.Tpk
         {
             _screen = "log";
             ShowLayer(grid: false);
-            _hints.Set(("▲▼", "Choose"), ("OK", "Select"), ("BACK", "Back"));
+            _hints.Set(("▲▼", T("Choose")), ("OK", T("Select")), ("BACK", T("Back")));
             const int Lines = 12;
             string text;
             int total;
@@ -885,11 +915,11 @@ namespace Moonlight.Tpk
             }
             var items = new List<MenuItem>
             {
-                new MenuItem("Older", () => ShowLog(skip + Lines, 0)),
-                new MenuItem("Newer", () => ShowLog(skip - Lines, 1)),
-                new MenuItem("Back", () => ShowHosts(1, 3)),
+                new MenuItem(T("Older"), () => ShowLog(skip + Lines, 0)),
+                new MenuItem(T("Newer"), () => ShowLog(skip - Lines, 1)),
+                new MenuItem(T("Back"), () => ShowHosts(1, 3)),
             };
-            _menu.Show($"Log ({total - skip} of {total})", text, items, () => ShowHosts(1, 3), selected, infoLines: 12, icon: "log");
+            _menu.Show(T("Log ({0} of {1})", total - skip, total), text, items, () => ShowHosts(1, 3), selected, infoLines: 12, icon: "log");
         }
     }
 }

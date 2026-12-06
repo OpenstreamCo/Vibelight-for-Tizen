@@ -1,8 +1,11 @@
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using Moonlight.Core;
 using Moonlight.Core.Http;
+
+using static Moonlight.Tpk.I18n;
 
 namespace Moonlight.Tpk
 {
@@ -86,7 +89,7 @@ namespace Moonlight.Tpk
                         Log.Warn($"bitrate: {want} kbps not applied: {error}");
                         // No permission, or no such request after all: stop asking for the rest of this stream.
                         if (status == 401 || status == 403 || status == 404) _liveBitrate = false;
-                        if (why == "user") _toast.Show("The PC did not change the bitrate: " + error, 5000);
+                        if (why == "user") _toast.Show(T("The PC did not change the bitrate: {0}", error), 5000);
                         return;
                     }
                     _bitrateNow = applied;
@@ -123,7 +126,7 @@ namespace Moonlight.Tpk
             _abrBadWindows = _abrGoodWindows = 0;
             _abrChanges++;
             Log.Info($"bitrate: adaptive {(down ? "down" : "up")} {_bitrateNow} -> {target} kbps ({lossPct} % of frames lost in 3 s)");
-            if (down) _toast.Show($"Frames are being lost: bitrate lowered to {target / 1000.0:0.#} Mbps", 4000);
+            if (down) _toast.Show(T("Frames are being lost: bitrate lowered to {0:0.#} Mbps", target / 1000.0), 4000);
             RequestBitrate(target, "adaptive");
         }
 
@@ -144,7 +147,7 @@ namespace Moonlight.Tpk
         string LiveBitrateText()
         {
             int shown = _bitrateSending && _bitrateWhy == "user" ? _bitrateWanted : _bitrateNow;
-            return $"{shown / 1000.0:0.#} Mbps" + (shown < _bitrateCeiling ? $" (up to {_bitrateCeiling / 1000.0:0.#})" : "") + (_bitrateSending ? " …" : "");
+            return string.Format(Culture, "{0:0.#} Mbps", shown / 1000.0) + (shown < _bitrateCeiling ? " " + T("(up to {0:0.#})", _bitrateCeiling / 1000.0) : "") + (_bitrateSending ? " …" : "");
         }
 
         /// <summary>Every stats tick: the round trip and the player's delay, for the summary.</summary>
@@ -157,8 +160,10 @@ namespace Moonlight.Tpk
         }
 
         /// <summary>One line on how the stream went, or null for one shorter than 10 s.</summary>
-        string StreamSummaryText(StreamSession session)
+        /// <summary>How the stream went; ui: in the interface language, otherwise in English for the log.</summary>
+        string StreamSummaryText(StreamSession session, bool ui)
         {
+            string Tx(string format, params object[] args) => ui ? T(format, args) : string.Format(CultureInfo.InvariantCulture, format, args);
             var vs = session?.VideoStats;
             if (vs == null || _summaryStartMs == 0) return null;
             double seconds = (Clock.Milliseconds - _summaryStartMs) / 1000.0;
@@ -167,13 +172,13 @@ namespace Moonlight.Tpk
             var parts = new List<string>
             {
                 seconds >= 3600 ? $"{(int)(seconds / 3600)} h {(int)(seconds % 3600 / 60):00} min" : seconds >= 60 ? $"{(int)(seconds / 60)} min" : $"{(int)seconds} s",
-                $"{frames / seconds:0.#} fps",
-                frames + lost > 0 ? $"{lost * 100.0 / (frames + lost):0.##} % frames lost" : "no frames",
+                string.Format(ui ? Culture : CultureInfo.InvariantCulture, "{0:0.#} fps", frames / seconds),
+                frames + lost > 0 ? Tx("{0:0.##} % frames lost", lost * 100.0 / (frames + lost)) : Tx("no frames"),
             };
             if (_rttSamples > 0) parts.Add($"RTT {_sumRttMs / _rttSamples} ms");
-            if (_playerSamples > 0) parts.Add($"player {_sumPlayerMs / _playerSamples} ms");
-            if (_abrChanges > 0) parts.Add($"bitrate down to {_bitrateLowest / 1000.0:0.#} Mbps at worst");
-            return "Last stream: " + string.Join(" · ", parts);
+            if (_playerSamples > 0) parts.Add(Tx("player {0} ms", _sumPlayerMs / _playerSamples));
+            if (_abrChanges > 0) parts.Add(Tx("bitrate down to {0:0.#} Mbps at worst", _bitrateLowest / 1000.0));
+            return Tx("Last stream: {0}", string.Join(" · ", parts));
         }
     }
 }

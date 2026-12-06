@@ -7,6 +7,8 @@ using Tizen.NUI.BaseComponents;
 using CoreMouseButton = Moonlight.Core.Input.MouseButton;
 using NuiMouseButton = Tizen.NUI.MouseButton;
 
+using static Moonlight.Tpk.I18n;
+
 namespace Moonlight.Tpk
 {
     partial class App
@@ -101,7 +103,7 @@ namespace Moonlight.Tpk
                 case 0x5A:   // Z
                     _pointerFreed = !_pointerFreed;
                     UpdateCapture();
-                    if (_settings.MouseRelative) _toast.Show(_pointerFreed ? "Mouse let go (Ctrl+Alt+Shift+Z holds it again)" : "Mouse held");
+                    if (_settings.MouseRelative) _toast.Show(_pointerFreed ? T("Mouse let go (Ctrl+Alt+Shift+Z holds it again)") : T("Mouse held"));
                     break;
                 case 0x4D:   // M
                     SetMouseRelative(!_settings.MouseRelative);
@@ -157,7 +159,7 @@ namespace Moonlight.Tpk
         {
             _padMask |= 1 << n;
             InputEvent($"gamepad {n + 1} connected: {name}{(_pads.IsVirtual(n) ? " (TV mirror)" : "")}");
-            if (!_pads.IsVirtual(n)) _toast.Show("Gamepad connected: " + name);
+            if (!_pads.IsVirtual(n)) _toast.Show(T("Gamepad connected: {0}", name));
             UpdateHeader();
         }
 

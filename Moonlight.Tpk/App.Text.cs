@@ -3,6 +3,7 @@ using Moonlight.Core;
 using Moonlight.Tpk.Ui;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
+using static Moonlight.Tpk.I18n;
 
 namespace Moonlight.Tpk
 {
@@ -15,7 +16,7 @@ namespace Moonlight.Tpk
     {
         View _textPanel;
         TextField _textField;
-        TextLabel _textHint;
+        TextLabel _textHint, _textTitle;
         InputMethodContext _ime;
         string _textSent = "", _textPrevScreen = "";
         bool _textOpen, _textImeShown, _textTest;
@@ -23,12 +24,13 @@ namespace Moonlight.Tpk
         void BuildTextPanel(Window window)
         {
             _textPanel = Kit.Box(360, 50, 1200, 190, Theme.Panel, 22f);
-            _textPanel.Add(Kit.Label(40, 22, 1120, 40, "Type on the PC", 30, Theme.Text, true));
+            _textTitle = Kit.Label(40, 22, 1120, 40, T("Type on the PC"), 30, Theme.Text, true);
+            _textPanel.Add(_textTitle);
             var box = Kit.Box(40, 72, 1120, 64, Theme.CardFocus, 14f);
             _textField = new TextField
             {
                 Position2D = new Position2D(20, 6), Size2D = new Size2D(1080, 52),
-                PixelSize = 30, TextColor = Theme.Text, PlaceholderText = "What you type goes to the PC as you type it",
+                PixelSize = 30, TextColor = Theme.Text, PlaceholderText = T("What you type goes to the PC as you type it"),
                 PlaceholderTextColor = new Vector4(0.67f, 0.72f, 0.81f, 1f),
                 Focusable = true,
             };
@@ -40,6 +42,14 @@ namespace Moonlight.Tpk
             _textPanel.Add(_textHint);
             _textPanel.Hide();
             window.Add(_textPanel);
+        }
+
+        /// <summary>The text box's fixed texts again, after the language changed.</summary>
+        void TextPanelLanguage()
+        {
+            if (_textTitle == null) return;
+            _textTitle.Text = T("Type on the PC");
+            _textField.PlaceholderText = T("What you type goes to the PC as you type it");
         }
 
         /// <summary>Opens the text box over the stream and asks for the TV's keyboard. test: without a stream (MOONLIGHT_KEYS).</summary>
@@ -54,7 +64,7 @@ namespace Moonlight.Tpk
             _textField.Text = "";
             _textSent = "";
             _textImeShown = false;
-            _textHint.Text = "Enter on the keyboard presses Enter on the PC · BACK closes";
+            _textHint.Text = T("Enter on the keyboard presses Enter on the PC · BACK closes");
             _router.Paused = true;
             _textPrevScreen = _screen;
             _screen = "text";
