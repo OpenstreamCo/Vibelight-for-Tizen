@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Test client: pair, list apps, stream to files (video.h264 + audio.wav) and check FEC.
+       net6.0 too, so the same engine can run on the TV with its own .NET (dotnet moonlight-cli.dll). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net10.0;net6.0</TargetFrameworks>
+    <LangVersion>latest</LangVersion>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <Nullable>disable</Nullable>
+    <AssemblyName>moonlight-cli</AssemblyName>
+    <RootNamespace>Moonlight.Cli</RootNamespace>
+    <DebugType>none</DebugType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Moonlight.Core/Moonlight.Core.csproj" />
+  </ItemGroup>
+
+</Project>

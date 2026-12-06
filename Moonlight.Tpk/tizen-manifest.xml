@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Public privileges only: Apps2Samsung signs the package again, and partner privileges would make the install fail. -->
+<manifest package="org.openstreamco.moonlighttpk" version="0.8.0" api-version="6.0" xmlns="http://tizen.org/ns/packages">
+  <profile name="tv" />
+  <ui-application appid="org.openstreamco.moonlighttpk" exec="MoonlightTpk.dll" type="dotnet" multiple="false" nodisplay="false" taskmanage="true" launch_mode="single">
+    <label>Vibelight</label>
+    <icon>Vibelight.png</icon>
+    <!-- Asks the TV for its game picture mode while the app is in front (Tizen 9 honours it; older sets ignore it). -->
+    <metadata key="http://samsung.com/tv/metadata/use.game.mode" value="true" />
+  </ui-application>
+  <privileges>
+    <privilege>http://tizen.org/privilege/internet</privilege>
+    <privilege>http://tizen.org/privilege/network.get</privilege>
+    <!-- Public: keeps the screen on while streaming (Tizen.System.Power display lock). -->
+    <privilege>http://tizen.org/privilege/display</privilege>
+  </privileges>
+</manifest>
