@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 using Moonlight.Core;
@@ -373,34 +374,62 @@ namespace Moonlight.Tpk
             {
                 _addressPicker = new AddressPicker { Changed = AddHostHints, Connect = AddHost };
             }
-            _menu.Show(T("Add a PC"),
-                T("Choose a box with ◀▶, press OK and change its number with ▲▼ (hold the key to go faster), or type it with the number keys. " +
-                  "Sunshine's port is 47989 unless you changed it. The PC's address is in Sunshine's Web UI and in Windows' network settings."),
-                new List<MenuItem>(), () => ShowHosts(), 0, infoLines: 3, icon: "add", content: _addressPicker);
+            _menu.Show(T("Add a PC"), AddHostInfo(), new List<MenuItem>(), () => ShowHosts(), 0, infoLines: 4, icon: "add",
+                       content: _addressPicker);
             _addressPicker.Start();
         }
+
+        string AddHostInfo() => _addressPicker.IPv6
+            ? T("OK on a group changes it digit by digit: ◀▶ choose the digit and ▲▼ change it (0 to f); a USB keyboard can type a to f. " +
+                "fe80:: addresses work when the PC is on the same network as the TV. The PC's host has to listen on IPv6 as well: " +
+                "in Sunshine, Network › Address Family › IPv4+IPv6.")
+            : T("Choose a box with ◀▶, press OK and change its number with ▲▼ (hold the key to go faster), or type it with the number keys; " +
+                "▲ goes up to IPv4 / IPv6. Sunshine's port is 47989 unless you changed it. The PC's address is in Sunshine's Web UI " +
+                "and in Windows' network settings.");
 
         void AddHostHints()
         {
             if (_screen != "add") return;
             var p = _addressPicker;
-            if (p.OnButton) _hints.Set(("OK", T("Connect")), ("▲", T("Address")), ("BACK", T("Back")));
+            _menu.SetInfo(AddHostInfo());
+            if (p.OnMode) _hints.Set(("◀▶", "IPv4 / IPv6"), ("▼", T("Address")), ("BACK", T("Back")));
+            else if (p.OnButton) _hints.Set(("OK", T("Connect")), ("▲", T("Address")), ("BACK", T("Back")));
+            else if (p.Editing && p.IPv6 && !p.OnPort) _hints.Set(("▲▼", "0 – f"), ("◀▶", T("Digit")), ("OK", T("Done")));
             else if (p.Editing) _hints.Set(("▲▼", "+1 / −1"), ("◀▶", T("Box")), ("0-9", T("Type")), ("OK", T("Done")));
-            else _hints.Set(("◀▶", T("Box")), ("OK", T("Change")), ("0-9", T("Type")), ("▼", T("Connect")), ("BACK", T("Back")));
+            else _hints.Set(("◀▶", T("Box")), ("OK", T("Change")), ("0-9", T("Type")), ("▲", "IPv4 / IPv6"), ("▼", T("Connect")),
+                            ("BACK", T("Back")));
         }
 
         void AddHost(string address, int port)
         {
-            // The boxes start at 192.168.1.0, which is the network itself; .255 is its broadcast address.
-            if (address.StartsWith("0.", StringComparison.Ordinal) || port < 1)
+            if (_addressPicker.IPv6)
             {
-                _toast.Show(T("{0} is not a PC's address", address + ":" + port));
-                return;
+                // The PC's part of the address is its last four groups: all zero is the network, never a PC.
+                var ip = IPAddress.Parse(address);
+                if (ip.Equals(IPAddress.IPv6Any) || ip.IsIPv6Multicast || IPAddress.IsLoopback(ip) || port < 1)
+                {
+                    _toast.Show(T("{0} is not a PC's address", LocalNetwork.ForUrl(address) + ":" + port));
+                    return;
+                }
+                if (ip.GetAddressBytes().Skip(8).All(b => b == 0))
+                {
+                    _toast.Show(T("{0} is not a PC: change the last four groups to the PC's", address));
+                    return;
+                }
             }
-            if (address.EndsWith(".0", StringComparison.Ordinal) || address.EndsWith(".255", StringComparison.Ordinal))
+            else
             {
-                _toast.Show(T("{0} is not a PC: change the last number to the PC's", address));
-                return;
+                // The boxes start at 192.168.1.0, which is the network itself; .255 is its broadcast address.
+                if (address.StartsWith("0.", StringComparison.Ordinal) || port < 1)
+                {
+                    _toast.Show(T("{0} is not a PC's address", address + ":" + port));
+                    return;
+                }
+                if (address.EndsWith(".0", StringComparison.Ordinal) || address.EndsWith(".255", StringComparison.Ordinal))
+                {
+                    _toast.Show(T("{0} is not a PC: change the last number to the PC's", address));
+                    return;
+                }
             }
             var saved = _store.Find(address, port);
             if (saved != null && saved.ServerCertificate != null) ShowApps(saved);
@@ -428,7 +457,7 @@ namespace Moonlight.Tpk
             // The Web UI is on the HTTP port + 1 (47990 for 47989; Sunshine instances with other ports keep that offset).
             _menu.Show(T("Pair with {0}", name),
                 T("On the PC, open the Web UI of this host (https://{0}:{1}), go to PIN and enter this code. This TV appears as “{2}”. " +
-                  "Pairing is needed only once.", address, port + 1, DeviceName),
+                  "Pairing is needed only once.", LocalNetwork.ForUrl(address), port + 1, DeviceName),
                 new List<MenuItem> { new MenuItem(T("Cancel"), cancel) }, cancel, 0, infoLines: 3, icon: "lock",
                 hero: string.Join("  ", pin.ToCharArray()));
             Log.Info($"pairing: {name} at {address}:{port}, PIN shown; its Web UI should be on port {port + 1}");

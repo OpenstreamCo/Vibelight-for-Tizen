@@ -6,6 +6,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Moonlight.Core.Http;
 
 namespace Moonlight.Core.Rtsp
 {
@@ -35,18 +36,24 @@ namespace Moonlight.Core.Rtsp
     {
         public const uint SsEncControlV2 = 0x01, SsEncVideo = 0x02, SsEncAudio = 0x04;
 
+        // The host's address as its session URL says it, for the request texts; where to connect is the address the
+        // client reached the host at (moonlight-common-c's RemoteAddr), which keeps the TV's interface of an IPv6
+        // link-local address ("fe80::1%3") that a URL drops.
         readonly string _host;
+        readonly string _connect;
         readonly int _port;
         readonly string _url;
         int _cseq = 1;
         string _sessionId;
 
-        public RtspClient(string sessionUrl, string fallbackHost)
+        /// <summary>address: the host's address as the client reached it (the session URL only gives the port).</summary>
+        public RtspClient(string sessionUrl, string address)
         {
             if (sessionUrl == null || sessionUrl.StartsWith("rtspenc://", StringComparison.OrdinalIgnoreCase))
                 throw new NotSupportedException("Encrypted RTSP is not supported");
             var uri = new Uri(sessionUrl.Replace("rtspru://", "rtsp://"));
-            _host = string.IsNullOrEmpty(uri.Host) ? fallbackHost : uri.Host.Trim('[', ']');
+            _host = string.IsNullOrEmpty(uri.Host) ? LocalNetwork.WithoutScope(address) : uri.Host.Trim('[', ']');
+            _connect = string.IsNullOrEmpty(address) ? _host : address;
             _port = uri.Port > 0 ? uri.Port : 48010;
             _url = $"rtsp://{(_host.Contains(':') ? "[" + _host + "]" : _host)}:{_port}";
         }
@@ -71,10 +78,10 @@ namespace Moonlight.Core.Rtsp
             if (body != null) sb.Append(body);
             var request = Encoding.ASCII.GetBytes(sb.ToString());
 
-            using var tcp = new TcpClient(_host.Contains(':') ? AddressFamily.InterNetworkV6 : AddressFamily.InterNetwork) { NoDelay = true };
+            using var tcp = new TcpClient(_connect.Contains(':') ? AddressFamily.InterNetworkV6 : AddressFamily.InterNetwork) { NoDelay = true };
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(10000);
-            await tcp.ConnectAsync(_host, _port, cts.Token).ConfigureAwait(false);
+            await tcp.ConnectAsync(_connect, _port, cts.Token).ConfigureAwait(false);
             var stream = tcp.GetStream();
             await stream.WriteAsync(request, cts.Token).ConfigureAwait(false);
 
@@ -277,9 +284,9 @@ namespace Moonlight.Core.Rtsp
             Add("x-nv-video[0].encoderCscMode", (c.ColorSpace << 1) | c.ColorRange);
 
             var sb = new StringBuilder();
-            bool v6 = _host.Contains(':');
+            bool v6 = _connect.Contains(':');
             sb.Append("v=0\r\n");
-            sb.Append($"o=android 0 14 IN {(v6 ? "IPv6" : "IPv4")} {_host}\r\n");
+            sb.Append($"o=android 0 14 IN {(v6 ? "IPv6" : "IPv4")} {LocalNetwork.WithoutScope(_connect)}\r\n");
             sb.Append("s=NVIDIA Streaming Client\r\n");
             foreach (var (name, value) in a) sb.Append("a=").Append(name).Append(':').Append(value).Append(" \r\n");
             sb.Append("t=0 0\r\n");
