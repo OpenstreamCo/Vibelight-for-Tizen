@@ -11,6 +11,8 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/OpenstreamCo/Vibelight-for-Tizen/actions/workflows/build.yml"><img alt="Build and release" src="https://github.com/OpenstreamCo/Vibelight-for-Tizen/actions/workflows/build.yml/badge.svg"></a>
+  <a href="https://github.com/OpenstreamCo/Vibelight-for-Tizen/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/OpenstreamCo/Vibelight-for-Tizen?include_prereleases"></a>
   <a href="LICENSE"><img alt="License: GPLv3" src="https://img.shields.io/badge/license-GPLv3-blue"></a>
   <img alt="Samsung Tizen 7+" src="https://img.shields.io/badge/Samsung%20Tizen-7%2B-1428a0">
   <img alt=".NET 6" src="https://img.shields.io/badge/.NET-6-512bd4">
@@ -128,12 +130,27 @@ Vibelight come from them (see [Credits](#credits)).
 
 ## Install
 
-1. Get `org.openstreamco.moonlighttpk-<version>.tpk`. There is no release yet: build it (see below).
-2. Install it on the TV with Apps2Samsung, which signs the package again for your TV (that's why the app only asks for
-   public privileges).
-3. Open **Vibelight from the TV's app list**, not with Apps2Samsung's *Open* button: Apps2Samsung's window stays
+Vibelight is installed with [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung). It finds the TV, creates
+and reuses the Samsung signing certificate, and installs the package, so **Tizen Studio is not required**. Because the
+package is signed again for each TV, the app only asks for public privileges.
+
+1. **Put the TV in Developer Mode**, as Apps2Samsung's
+   [FAQ](https://github.com/Apps2Samsung/Apps2Samsung/wiki/FAQ#-how-to-enable-developer-mode-on-your-tv)
+   explains, using the IP address of the computer or phone that will run Apps2Samsung.
+2. **Install Apps2Samsung** from its [releases](https://github.com/Apps2Samsung/Apps2Samsung/releases), on a
+   computer or Android phone on the same network as the TV.
+3. **Download `Vibelight.tpk`** from the latest release on this repository's
+   [Releases page](https://github.com/OpenstreamCo/Vibelight-for-Tizen/releases). Until the first release is out,
+   build it (see [Build](#build)).
+4. **Open Apps2Samsung** and select your TV. It can find the TV on the network, or you can enter its IP address.
+   The first time, sign in to your Samsung account when asked, so that Apps2Samsung can create the certificate.
+5. **Choose a custom package**, select the downloaded `Vibelight.tpk`, and install it.
+6. Open **Vibelight from the TV's app list**, not with Apps2Samsung's *Open* button: Apps2Samsung's window stays
    behind the app and covers the video.
-4. Pick your PC, enter the PIN shown on the TV in the host's Web UI (the PIN tab), and play.
+7. Pick your PC, enter the PIN shown on the TV in the host's Web UI (the PIN tab), and play.
+
+To update, download the newer `Vibelight.tpk` from Releases and install it the same way. Your PCs and settings are
+kept.
 
 ## Build
 
@@ -142,7 +159,14 @@ dotnet build -c Release Moonlight.Tpk
 ```
 
 The package is written to `Moonlight.Tpk/bin/Release/net6.0/`. The Tizen.NET SDK comes from NuGet: you don't need
-Tizen Studio.
+Tizen Studio. `packaging/tizen/build-package.ps1` builds it and copies it to `dist/tizen/Vibelight.tpk`, as the
+release does.
+
+GitHub Actions (`.github/workflows/build.yml`) checks the translations, runs the engine's self-test on .NET 10 and
+on .NET 6 (the TVs' runtime), and builds `Vibelight.tpk` on every push and pull request. To publish a release, set
+the version in `Moonlight.Tpk/tizen-manifest.xml`, then push a matching tag, such as `v0.8.0` or `v0.9.0-beta.1`
+(published as a pre-release). The workflow attaches `Vibelight.tpk` and `SHA256SUMS.txt` to the release, and the
+release notes come from the titles of the merged pull requests.
 
 `Moonlight.Cli` is a test client for the engine. It runs on a PC, and also on the TV with the TV's own `dotnet`:
 
@@ -151,6 +175,7 @@ dotnet build -c Release Moonlight.Cli
 moonlight-cli discover
 moonlight-cli pair 192.168.1.10
 moonlight-cli stream 192.168.1.10 --app Desktop --seconds 20 --codec av1 --out v.obu --wav a.wav --quit
+moonlight-cli selftest         # Reed-Solomon round trips and input packet sizes
 moonlight-cli tvcheck          # on the TV: player library, symbols and structure sizes
 moonlight-cli pads             # on Linux or the TV: evdev gamepads and their state
 ```
