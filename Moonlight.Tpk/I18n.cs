@@ -25,6 +25,16 @@ namespace Moonlight.Tpk
         }
 
         static readonly Dictionary<string, Lang> _all = LoadAll();
+
+        /// <summary>
+        /// Languages read from another translation than their own or their base language's: Hong Kong and Macau write
+        /// Traditional Chinese (zh-TW), not the Simplified one plain zh is.
+        /// </summary>
+        static readonly Dictionary<string, string> _aliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["zh-HK"] = "zh-TW", ["zh-MO"] = "zh-TW", ["zh-Hant"] = "zh-TW", ["zh-Hant-TW"] = "zh-TW", ["zh-Hant-HK"] = "zh-TW",
+            ["zh-CN"] = "zh", ["zh-SG"] = "zh", ["zh-Hans"] = "zh",
+        };
         static Dictionary<string, string> _texts = new Dictionary<string, string>();
 
         /// <summary>The language in use ("en", "es"…).</summary>
@@ -67,8 +77,8 @@ namespace Moonlight.Tpk
         }
 
         /// <summary>
-        /// Uses a language: a code from <see cref="Languages"/>, or empty for the TV's. "pt_BR" tries pt-BR and then pt;
-        /// one without a translation is English.
+        /// Uses a language: a code from <see cref="Languages"/>, or empty for the TV's. "pt_BR" tries pt-BR and then pt
+        /// ("zh_HK" tries zh-HK, zh-TW and zh); one without a translation is English.
         /// </summary>
         public static void Use(string setting)
         {
@@ -86,7 +96,8 @@ namespace Moonlight.Tpk
         static string CodeFor(string wanted, out string tag)
         {
             tag = (wanted ?? "").Split('.', '@')[0].Replace('_', '-').Trim();
-            foreach (var candidate in new[] { tag, tag.Split('-')[0] })
+            string alias = _aliases.TryGetValue(tag, out var a) ? a : tag;
+            foreach (var candidate in new[] { tag, alias, tag.Split('-')[0] })
             {
                 var match = _all.Keys.FirstOrDefault(k => string.Equals(k, candidate, StringComparison.OrdinalIgnoreCase));
                 if (match != null) return match;

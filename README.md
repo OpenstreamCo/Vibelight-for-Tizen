@@ -201,6 +201,8 @@ python tools/i18n_check.py              # missing, unused and broken texts of ev
 ```
 
 Keep the `{0}`, `{1}`… placeholders, and set `_language` to the language's own name. An empty text shows in English.
+The check (also run by GitHub Actions) fails only on a broken placeholder; a missing text is a warning, so a new
+feature does not wait for every language (`--strict` makes it fail too).
 The log stays in English on purpose, so that a log reads the same on any TV.
 
 ## Status

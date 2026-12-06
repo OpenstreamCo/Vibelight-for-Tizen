@@ -7,11 +7,13 @@ from Moonlight.Tpk/**/*.cs, plus the string literals on lines marked "// i18n" (
 shown), and compares them with every Moonlight.Tpk/i18n/<language>.json:
 
     python tools/i18n_check.py            report missing, unused and broken texts of every language
+    python tools/i18n_check.py --strict   the same, and a missing text fails too
     python tools/i18n_check.py --new fr   create i18n/fr.json with every text to translate (empty = English)
     python tools/i18n_check.py --sync es  add the missing texts to i18n/es.json (empty) and drop the unused ones
 
 A translation keeps the {0}, {1}... of its text; "_language" is the language's own name, shown in the settings.
-Exit status 1 when a language misses texts or breaks a placeholder.
+Exit status 1 when a translation breaks a placeholder (or with --strict, when a language misses texts). A missing
+text is only a warning: the TV shows it in English, and a new feature need not wait for every language.
 """
 import json
 import re
@@ -105,6 +107,8 @@ def write(path, data):
 def main(argv):
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8', errors='replace')   # the Windows console is not UTF-8
+    strict = '--strict' in argv
+    argv = [a for a in argv if a != '--strict']
     texts, problems = collect()
     if len(argv) == 2 and argv[0] in ('--new', '--sync'):
         path = LANG_DIR / f'{argv[1]}.json'
@@ -139,7 +143,7 @@ def main(argv):
             print(f'  unused   {k!r}')
         for k in broken:
             print(f'  broken   {k!r} -> {data[k]!r}')
-        bad = bad or bool(missing or broken)
+        bad = bad or bool(broken) or (strict and bool(missing))
     return 1 if bad else 0
 
 
