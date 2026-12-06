@@ -743,7 +743,8 @@ namespace Moonlight.Tpk
                     ApplyLanguage();
                     Post(() => { if (_screen == "settings") ShowSettings(_settingsBack, T("Language")); });
                 },
-                T("The language of the menus. Automatic follows the TV's own language, and English is used where there is no translation. The log stays in English."));
+                T("The language of the menus: ◀▶ change it and OK shows them all. Automatic follows the TV's own language, and English is used where there is no translation. The log stays in English."));
+            language.Activate = ShowLanguages;
             var items = new List<MenuItem>
             {
                 MenuItem.Section(T("Video")),
@@ -878,6 +879,32 @@ namespace Moonlight.Tpk
             var items = SettingsItems(false);
             int selected = focus == null ? 1 : Math.Max(1, items.FindIndex(i => !i.Header && i.Label == focus));
             _menu.Show(T("Settings"), null, items, done, selected, icon: "settings");
+        }
+
+        /// <summary>
+        /// Every language in a list, each written in its own name (so it can be found from a language one cannot read),
+        /// the one in use marked; OK uses it and goes back to the settings, drawn in it.
+        /// </summary>
+        void ShowLanguages()
+        {
+            _screen = "settings";
+            ShowLayer(grid: false);
+            _hints.Set(("▲▼", T("Choose")), ("OK", T("Select")), ("BACK", T("Back")));
+            var s = _settings;
+            var codes = new List<string> { "" };
+            codes.AddRange(I18n.Languages.Select(l => l.code));
+            Action back = () => ShowSettings(_settingsBack, T("Language"));
+            var items = codes.Select(code => new MenuItem(
+                code.Length == 0 ? T("Automatic ({0})", I18n.NameOf(I18n.TvLanguage)) : I18n.NameOf(code), () =>
+                {
+                    s.Language = code;
+                    ApplyLanguage();
+                    back();
+                })
+            { Value = () => code == s.Language ? T("In use") : "" }).ToList();
+            _menu.Show(T("Language"),
+                T("Each language is written in its own name. Automatic follows the TV's language; texts without a translation show in English."),
+                items, back, Math.Max(0, codes.IndexOf(s.Language)), infoLines: 2, icon: "settings");
         }
 
         // ---------------------------------------------------------------- controls
