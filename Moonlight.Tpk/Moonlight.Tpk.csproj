@@ -1,0 +1,33 @@
+<Project Sdk="Tizen.NET.Sdk/1.1.9">
+
+  <!-- The TV app: Moonlight.Core plus Samsung's elementary-stream player (libesplusplayer) for video,
+       AudioPlayback for sound, the TV's game mode and a NUI interface.
+       net6.0 with the API 8 reference assemblies (ExcludeAssets=Runtime: the TV has its own copies);
+       Samsung TVs with Tizen 7 to 9 run .NET 6 or later. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net6.0</TargetFramework>
+    <AssemblyName>MoonlightTpk</AssemblyName>
+    <RootNamespace>Moonlight.Tpk</RootNamespace>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DebugType>none</DebugType>
+    <UseAppHost>false</UseAppHost>
+    <!-- Sets with a newer .NET than 6 run it too. -->
+    <RollForward>LatestMajor</RollForward>
+    <!-- net6.0 is out of support on PCs, but it is what Tizen TVs run. -->
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Tizen.NET" Version="8.0.0.15631">
+      <ExcludeAssets>Runtime</ExcludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Moonlight.Core\Moonlight.Core.csproj" />
+  </ItemGroup>
+
+</Project>
