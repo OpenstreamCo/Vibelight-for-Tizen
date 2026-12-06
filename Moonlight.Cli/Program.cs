@@ -368,12 +368,12 @@ namespace Moonlight.Cli
                     failures++;
             }
             Console.WriteLine($"reed-solomon round trips: {(failures == 0 ? "ok" : failures + " failed")}");
-            var k = InputPackets();
-            Console.WriteLine(k);
+            if (!InputPackets()) failures++;
             return failures == 0 ? 0 : 1;
         }
 
-        static string InputPackets()
+        /// <summary>The sizes of the input packets the host expects; false (and a failed selftest) when one differs.</summary>
+        static bool InputPackets()
         {
             var sizes = new[]
             {
@@ -381,7 +381,11 @@ namespace Moonlight.Cli
                 Moonlight.Core.Input.InputPackets.MouseMove(1, 1).Length,
                 Moonlight.Core.Input.InputPackets.MultiController(0, 1, default).Length,
             };
-            return "input packet sizes (keyboard, mouse move, controller): " + string.Join(", ", sizes) + " (expected 14, 12, 34)";
+            var expected = new[] { 14, 12, 34 };
+            bool ok = sizes.SequenceEqual(expected);
+            Console.WriteLine("input packet sizes (keyboard, mouse move, controller): " + string.Join(", ", sizes) +
+                              (ok ? " ok" : " (expected " + string.Join(", ", expected) + ")"));
+            return ok;
         }
     }
 }

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Public privileges only: Apps2Samsung signs the package again, and partner privileges would make the install fail. -->
-<manifest package="org.openstreamco.moonlighttpk" version="0.8.0" api-version="6.0" xmlns="http://tizen.org/ns/packages">
+<manifest package="org.openstreamco.moonlighttpk" version="1.0.0" api-version="6.0" xmlns="http://tizen.org/ns/packages">
   <profile name="tv" />
   <ui-application appid="org.openstreamco.moonlighttpk" exec="MoonlightTpk.dll" type="dotnet" multiple="false" nodisplay="false" taskmanage="true" launch_mode="single">
     <label>Vibelight</label>
