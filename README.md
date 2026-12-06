@@ -116,7 +116,8 @@ Vibelight come from them (see [Credits](#credits)).
 **Interface**
 - Made for the remote. Every setting has a help panel.
 - **In the TV's language**: the language is picked up automatically from the TV, and can also be chosen in the
-  settings. Available in English and Spanish.
+  settings. Available in English, Spanish, French, Portuguese (Brazilian) and Simplified Chinese; any other language
+  shows in English.
 - Input test and log screens for troubleshooting without a PC.
 
 ## Requirements

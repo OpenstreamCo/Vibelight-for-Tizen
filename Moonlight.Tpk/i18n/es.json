@@ -255,6 +255,7 @@
   "Trying again (attempt {0} of {1})…": "Volviendo a intentarlo (intento {0} de {1})…",
   "View only: nothing you press reaches the PC (stream menu to change it)": "Solo ver: nada de lo que pulses llega al PC (cámbialo en el menú del stream)",
   "The PC takes no {0} from this TV: allow it in its Web UI (Client Management)": "El PC no acepta {0} de esta tele: permítelo en su interfaz web (Client Management)",
+  ", ": ", ",
   "gamepads": "mandos",
   "keyboard": "teclado",
   "mouse": "ratón",

@@ -124,6 +124,9 @@ Notes for contributors and the curious. The user-facing overview is in the [READ
 - `I18n.cs` looks up `T("English text")` in `i18n/<language>.json`, embedded in the assembly as `i18n.<language>.json`.
 - The language comes from `Tizen.System.SystemSettings.LocaleLanguage` (for example `es_ES`). `es_ES` tries `es-ES`
   and then `es`. The app follows the TV when its language changes, unless one is chosen in Settings > Interface.
+- A language without a file, and a text missing from one, show in English. `pt.json` is Brazilian Portuguese and also
+  serves `pt_PT`; `zh.json` is Simplified Chinese (the TV's SamsungOneUISCN font) and also serves `zh_TW` and `zh_HK`.
+- Lists joined in a sentence use `T(", ")` as the separator (`、` in Chinese).
 - The log, the detailed statistics overlay and the input test diagnostics stay in English. Messages that end a
   stream are logged in English and shown translated.
 - `tools/i18n_check.py` checks every language against the code. `MOONLIGHT_LANG=es` forces a language when testing
@@ -165,4 +168,4 @@ Seen in other clients and noted for future versions:
 - Custom resolution and frame rate; fit, fill or stretch for 16:10 and 21:9 PCs.
 - Finding PCs by scanning the subnet over HTTP, adding them by name, full-range colour, an audio jitter
   buffer, 5.1/7.1 sound, Smart Hub Preview and a new-version notice.
-- More translations.
+- More translations (Traditional Chinese, German, Italian…).
