@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/OpenstreamCo/Vibelight-for-Tizen/actions/workflows/build.yml"><img alt="Build and release" src="https://github.com/OpenstreamCo/Vibelight-for-Tizen/actions/workflows/build.yml/badge.svg"></a>
+  <a href="https://github.com/OpenstreamCo/Vibelight-for-Tizen/actions/workflows/vibelight-build.yml"><img alt="Build and release" src="https://github.com/OpenstreamCo/Vibelight-for-Tizen/actions/workflows/vibelight-build.yml/badge.svg"></a>
   <a href="https://github.com/OpenstreamCo/Vibelight-for-Tizen/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/OpenstreamCo/Vibelight-for-Tizen?include_prereleases"></a>
   <a href="LICENSE"><img alt="License: GPLv3" src="https://img.shields.io/badge/license-GPLv3-blue"></a>
   <img alt="Samsung Tizen 7+" src="https://img.shields.io/badge/Samsung%20Tizen-7%2B-1428a0">
@@ -162,11 +162,11 @@ The package is written to `Moonlight.Tpk/bin/Release/net6.0/`. The Tizen.NET SDK
 Tizen Studio. `packaging/tizen/build-package.ps1` builds it and copies it to `dist/tizen/Vibelight.tpk`, as the
 release does.
 
-GitHub Actions (`.github/workflows/build.yml`) checks the translations, runs the engine's self-test on .NET 10 and
-on .NET 6 (the TVs' runtime), and builds `Vibelight.tpk` on every push and pull request. To publish a release, set
-the version in `Moonlight.Tpk/tizen-manifest.xml`, then push a matching tag, such as `v0.8.0` or `v0.9.0-beta.1`
-(published as a pre-release). The workflow attaches `Vibelight.tpk` and `SHA256SUMS.txt` to the release, and the
-release notes come from the titles of the merged pull requests.
+GitHub Actions (`.github/workflows/vibelight-build.yml`) checks the translations, runs the engine's self-test on
+.NET 10 and on .NET 6 (the TVs' runtime), and builds `Vibelight.tpk` on every push and pull request. To publish a
+release, set the version in `Moonlight.Tpk/tizen-manifest.xml`, then push a matching tag, such as `v1.0.0` or
+`v1.1.0-beta.1` (published as a pre-release). The workflow attaches `Vibelight.tpk` and `SHA256SUMS.txt` to the
+release, and the release notes come from the titles of the merged pull requests.
 
 `Moonlight.Cli` is a test client for the engine. It runs on a PC, and also on the TV with the TV's own `dotnet`:
 
