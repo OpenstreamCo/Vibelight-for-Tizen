@@ -363,38 +363,48 @@ namespace Moonlight.Tpk
                 }, back, 0, infoLines: 2, icon: "trash");
         }
 
+        AddressPicker _addressPicker;
+
         void ShowAddHost()
         {
             _screen = "add";
             ShowLayer(grid: false);
-            _hints.Set(("0-9", T("Type")), ("▶", T("Dot")), ("◀", T("Delete")), ("OK", T("Connect")), ("BACK", T("Back")));
-            string address = "", port = "47989";
-            var items = new List<MenuItem>
+            if (_addressPicker == null)
             {
-                new MenuItem(T("IP address"))
-                {
-                    Value = () => address.Length == 0 ? T("type with the number keys") : address + "▏",
-                    Type = c => { if (address.Length < 60) address += c; },
-                    Erase = () => { if (address.Length > 0) address = address.Substring(0, address.Length - 1); },
-                },
-                new MenuItem(T("Port"))
-                {
-                    Value = () => port + "▏",
-                    Type = c => { if (char.IsDigit(c) && port.Length < 5) port += c; },
-                    Erase = () => { if (port.Length > 0) port = port.Substring(0, port.Length - 1); },
-                },
-            };
-            items.Add(new MenuItem(T("Connect"), () =>
-            {
-                if (address.Length == 0 || !int.TryParse(port, out int p) || p <= 0 || p > 65535) { _toast.Show(T("Type the PC's address first")); return; }
-                var saved = _store.Find(address, p);
-                if (saved != null && saved.ServerCertificate != null) ShowApps(saved);
-                else ShowPair(address, p, address);
-            }) { Icon = "play" });
+                _addressPicker = new AddressPicker { Changed = AddHostHints, Connect = AddHost };
+            }
             _menu.Show(T("Add a PC"),
-                T("Number keys type digits, ▶ adds a dot and ◀ deletes; a USB keyboard also works. Sunshine's port is 47989 unless you changed it. " +
-                  "The PC's address is in Sunshine's Web UI and in Windows' network settings."),
-                items, () => ShowHosts(), 0, infoLines: 3, icon: "add");
+                T("Choose a box with ◀▶, press OK and change its number with ▲▼ (hold the key to go faster), or type it with the number keys. " +
+                  "Sunshine's port is 47989 unless you changed it. The PC's address is in Sunshine's Web UI and in Windows' network settings."),
+                new List<MenuItem>(), () => ShowHosts(), 0, infoLines: 3, icon: "add", content: _addressPicker);
+            _addressPicker.Start();
+        }
+
+        void AddHostHints()
+        {
+            if (_screen != "add") return;
+            var p = _addressPicker;
+            if (p.OnButton) _hints.Set(("OK", T("Connect")), ("▲", T("Address")), ("BACK", T("Back")));
+            else if (p.Editing) _hints.Set(("▲▼", "+1 / −1"), ("◀▶", T("Box")), ("0-9", T("Type")), ("OK", T("Done")));
+            else _hints.Set(("◀▶", T("Box")), ("OK", T("Change")), ("0-9", T("Type")), ("▼", T("Connect")), ("BACK", T("Back")));
+        }
+
+        void AddHost(string address, int port)
+        {
+            // The boxes start at 192.168.1.0, which is the network itself; .255 is its broadcast address.
+            if (address.StartsWith("0.", StringComparison.Ordinal) || port < 1)
+            {
+                _toast.Show(T("{0} is not a PC's address", address + ":" + port));
+                return;
+            }
+            if (address.EndsWith(".0", StringComparison.Ordinal) || address.EndsWith(".255", StringComparison.Ordinal))
+            {
+                _toast.Show(T("{0} is not a PC: change the last number to the PC's", address));
+                return;
+            }
+            var saved = _store.Find(address, port);
+            if (saved != null && saved.ServerCertificate != null) ShowApps(saved);
+            else ShowPair(address, port, address);
         }
 
         // ---------------------------------------------------------------- pairing
