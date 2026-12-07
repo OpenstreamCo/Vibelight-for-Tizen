@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 using Moonlight.Core;
@@ -363,38 +364,76 @@ namespace Moonlight.Tpk
                 }, back, 0, infoLines: 2, icon: "trash");
         }
 
+        AddressPicker _addressPicker;
+
         void ShowAddHost()
         {
             _screen = "add";
             ShowLayer(grid: false);
-            _hints.Set(("0-9", T("Type")), ("▶", T("Dot")), ("◀", T("Delete")), ("OK", T("Connect")), ("BACK", T("Back")));
-            string address = "", port = "47989";
-            var items = new List<MenuItem>
+            if (_addressPicker == null)
             {
-                new MenuItem(T("IP address"))
-                {
-                    Value = () => address.Length == 0 ? T("type with the number keys") : address + "▏",
-                    Type = c => { if (address.Length < 60) address += c; },
-                    Erase = () => { if (address.Length > 0) address = address.Substring(0, address.Length - 1); },
-                },
-                new MenuItem(T("Port"))
-                {
-                    Value = () => port + "▏",
-                    Type = c => { if (char.IsDigit(c) && port.Length < 5) port += c; },
-                    Erase = () => { if (port.Length > 0) port = port.Substring(0, port.Length - 1); },
-                },
-            };
-            items.Add(new MenuItem(T("Connect"), () =>
+                _addressPicker = new AddressPicker { Changed = AddHostHints, Connect = AddHost };
+            }
+            _menu.Show(T("Add a PC"), AddHostInfo(), new List<MenuItem>(), () => ShowHosts(), 0, infoLines: 4, icon: "add",
+                       content: _addressPicker);
+            _addressPicker.Start();
+        }
+
+        string AddHostInfo() => _addressPicker.IPv6
+            ? T("OK on a group changes it digit by digit: ◀▶ choose the digit and ▲▼ change it (0 to f); a USB keyboard can type a to f. " +
+                "fe80:: addresses work when the PC is on the same network as the TV. The PC's host has to listen on IPv6 as well: " +
+                "in Sunshine, Network › Address Family › IPv4+IPv6.")
+            : T("Choose a box with ◀▶, press OK and change its number with ▲▼ (hold the key to go faster), or type it with the number keys; " +
+                "▲ goes up to IPv4 / IPv6. Sunshine's port is 47989 unless you changed it. The PC's address is in Sunshine's Web UI " +
+                "and in Windows' network settings.");
+
+        void AddHostHints()
+        {
+            if (_screen != "add") return;
+            var p = _addressPicker;
+            _menu.SetInfo(AddHostInfo());
+            if (p.OnMode) _hints.Set(("◀▶", "IPv4 / IPv6"), ("▼", T("Address")), ("BACK", T("Back")));
+            else if (p.OnButton) _hints.Set(("OK", T("Connect")), ("▲", T("Address")), ("BACK", T("Back")));
+            else if (p.Editing && p.IPv6 && !p.OnPort) _hints.Set(("▲▼", "0 – f"), ("◀▶", T("Digit")), ("OK", T("Done")));
+            else if (p.Editing) _hints.Set(("▲▼", "+1 / −1"), ("◀▶", T("Box")), ("0-9", T("Type")), ("OK", T("Done")));
+            else _hints.Set(("◀▶", T("Box")), ("OK", T("Change")), ("0-9", T("Type")), ("▲", "IPv4 / IPv6"), ("▼", T("Connect")),
+                            ("BACK", T("Back")));
+        }
+
+        void AddHost(string address, int port)
+        {
+            if (_addressPicker.IPv6)
             {
-                if (address.Length == 0 || !int.TryParse(port, out int p) || p <= 0 || p > 65535) { _toast.Show(T("Type the PC's address first")); return; }
-                var saved = _store.Find(address, p);
-                if (saved != null && saved.ServerCertificate != null) ShowApps(saved);
-                else ShowPair(address, p, address);
-            }) { Icon = "play" });
-            _menu.Show(T("Add a PC"),
-                T("Number keys type digits, ▶ adds a dot and ◀ deletes; a USB keyboard also works. Sunshine's port is 47989 unless you changed it. " +
-                  "The PC's address is in Sunshine's Web UI and in Windows' network settings."),
-                items, () => ShowHosts(), 0, infoLines: 3, icon: "add");
+                // The PC's part of the address is its last four groups: all zero is the network, never a PC.
+                var ip = IPAddress.Parse(address);
+                if (ip.Equals(IPAddress.IPv6Any) || ip.IsIPv6Multicast || IPAddress.IsLoopback(ip) || port < 1)
+                {
+                    _toast.Show(T("{0} is not a PC's address", LocalNetwork.ForUrl(address) + ":" + port));
+                    return;
+                }
+                if (ip.GetAddressBytes().Skip(8).All(b => b == 0))
+                {
+                    _toast.Show(T("{0} is not a PC: change the last four groups to the PC's", address));
+                    return;
+                }
+            }
+            else
+            {
+                // The boxes start at 192.168.1.0, which is the network itself; .255 is its broadcast address.
+                if (address.StartsWith("0.", StringComparison.Ordinal) || port < 1)
+                {
+                    _toast.Show(T("{0} is not a PC's address", address + ":" + port));
+                    return;
+                }
+                if (address.EndsWith(".0", StringComparison.Ordinal) || address.EndsWith(".255", StringComparison.Ordinal))
+                {
+                    _toast.Show(T("{0} is not a PC: change the last number to the PC's", address));
+                    return;
+                }
+            }
+            var saved = _store.Find(address, port);
+            if (saved != null && saved.ServerCertificate != null) ShowApps(saved);
+            else ShowPair(address, port, address);
         }
 
         // ---------------------------------------------------------------- pairing
@@ -418,7 +457,7 @@ namespace Moonlight.Tpk
             // The Web UI is on the HTTP port + 1 (47990 for 47989; Sunshine instances with other ports keep that offset).
             _menu.Show(T("Pair with {0}", name),
                 T("On the PC, open the Web UI of this host (https://{0}:{1}), go to PIN and enter this code. This TV appears as “{2}”. " +
-                  "Pairing is needed only once.", address, port + 1, DeviceName),
+                  "Pairing is needed only once.", LocalNetwork.ForUrl(address), port + 1, DeviceName),
                 new List<MenuItem> { new MenuItem(T("Cancel"), cancel) }, cancel, 0, infoLines: 3, icon: "lock",
                 hero: string.Join("  ", pin.ToCharArray()));
             Log.Info($"pairing: {name} at {address}:{port}, PIN shown; its Web UI should be on port {port + 1}");

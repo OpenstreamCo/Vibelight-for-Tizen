@@ -369,7 +369,29 @@ namespace Moonlight.Cli
             }
             Console.WriteLine($"reed-solomon round trips: {(failures == 0 ? "ok" : failures + " failed")}");
             if (!InputPackets()) failures++;
+            if (!Addresses()) failures++;
             return failures == 0 ? 0 : 1;
+        }
+
+        /// <summary>IPv6 addresses: the interface of a link-local one is added to connect and left out of URLs and texts.</summary>
+        static bool Addresses()
+        {
+            var checks = new (string what, bool ok)[]
+            {
+                ("without scope", LocalNetwork.WithoutScope("fe80::1a2b%3") == "fe80::1a2b"),
+                ("IPv4 untouched", LocalNetwork.WithoutScope("192.168.1.5") == "192.168.1.5" && LocalNetwork.WithScope("192.168.1.5") == "192.168.1.5"),
+                ("URL of IPv6", LocalNetwork.ForUrl("fe80::1a2b%3") == "[fe80::1a2b]" && LocalNetwork.ForUrl("2001:db8::5") == "[2001:db8::5]"),
+                ("URL of IPv4", LocalNetwork.ForUrl("192.168.1.5") == "192.168.1.5"),
+                ("global IPv6 gets no scope", LocalNetwork.WithScope("2001:db8::5") == "2001:db8::5"),
+                ("scope kept", LocalNetwork.WithScope("fe80::1%7") == "fe80::1%7"),
+            };
+            string scoped = LocalNetwork.WithScope("fe80::1a2b");
+            bool parses = System.Net.IPAddress.TryParse(scoped, out var ip) && ip.IsIPv6LinkLocal &&
+                          (scoped == "fe80::1a2b" ? LocalNetwork.LinkLocalInterface() == 0 : ip.ScopeId == (uint)LocalNetwork.LinkLocalInterface());
+            bool ok = checks.All(c => c.ok) && parses;
+            foreach (var c in checks.Where(c => !c.ok)) Console.WriteLine("  address check failed: " + c.what);
+            Console.WriteLine($"addresses: {(ok ? "ok" : "failed")} (link-local gets {(scoped.Contains('%') ? "%" + scoped.Split('%')[1] : "no interface")})");
+            return ok;
         }
 
         /// <summary>The sizes of the input packets the host expects; false (and a failed selftest) when one differs.</summary>

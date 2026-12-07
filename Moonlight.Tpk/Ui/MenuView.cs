@@ -13,9 +13,6 @@ namespace Moonlight.Tpk.Ui
         public Action Activate;
         /// <summary>Left (-1) and right (+1) on the item, e.g. to change a setting.</summary>
         public Action<int> Change;
-        /// <summary>Digits and letters typed while the item is selected (address and port fields).</summary>
-        public Action<char> Type;
-        public Action Erase;
         /// <summary>Explanation shown in the side panel while the item is selected.</summary>
         public string Help;
         /// <summary>A section title: drawn, never selected.</summary>
@@ -25,6 +22,15 @@ namespace Moonlight.Tpk.Ui
 
         public MenuItem(string label, Action activate = null) { Label = label; Activate = activate; }
         public static MenuItem Section(string title) => new MenuItem(title) { Header = true };
+    }
+
+    /// <summary>A view of its own on a list page, under the text (the address boxes of "Add a PC").</summary>
+    interface IMenuContent
+    {
+        View Root { get; }
+        int Height { get; }
+        /// <summary>Gets the keys before the page; returns true when it used the key (BACK it leaves goes back).</summary>
+        bool OnKey(string key, string text);
     }
 
     /// <summary>
@@ -43,6 +49,7 @@ namespace Moonlight.Tpk.Ui
         readonly View _helpBox;
         readonly List<Row> _rows = new List<Row>();
         List<MenuItem> _items = new List<MenuItem>();
+        IMenuContent _content;
         int _selected, _first, _listTop, _listLeft, _listWidth, _listBottom;
         bool _side;
         public Action Back;
@@ -87,9 +94,12 @@ namespace Moonlight.Tpk.Ui
         public int Selected => _selected;
         public MenuItem Current => _selected >= 0 && _selected < _items.Count ? _items[_selected] : null;
 
-        /// <summary>Replaces the page. infoLines: room for the text block above the list. side: a panel on the right.</summary>
+        /// <summary>
+        /// Replaces the page. infoLines: room for the text block above the list. side: a panel on the right. content: a
+        /// view of its own under the text, which gets the keys first.
+        /// </summary>
         public void Show(string title, string info, List<MenuItem> items, Action back, int selected = 0, int infoLines = 3,
-                         string icon = null, string hero = null, bool side = false)
+                         string icon = null, string hero = null, bool side = false, IMenuContent content = null)
         {
             _side = side;
             _items = items ?? new List<MenuItem>();
@@ -133,6 +143,16 @@ namespace Moonlight.Tpk.Ui
                 y += 250;
             }
             else _hero.Hide();
+
+            // The page only lends it a place: the same view comes back the next time its screen opens.
+            if (_content != null) _panel.Remove(_content.Root);
+            _content = content;
+            if (content != null)
+            {
+                content.Root.Position2D = new Position2D(left, y);
+                _panel.Add(content.Root);
+                y += content.Height;
+            }
 
             _listTop = y;
             _listLeft = left;
@@ -287,6 +307,7 @@ namespace Moonlight.Tpk.Ui
         /// <summary>Returns true when the key was used.</summary>
         public bool OnKey(string key, string text)
         {
+            if (_content != null && _content.OnKey(key, text)) return true;
             var item = Current;
             switch (key)
             {
@@ -299,8 +320,6 @@ namespace Moonlight.Tpk.Ui
                 case "Left":
                 case "Right":
                     if (item?.Change != null) { item.Change(key == "Left" ? -1 : 1); Redraw(); }
-                    else if (item?.Type != null && key == "Right") { item.Type('.'); Redraw(); }
-                    else if (item?.Erase != null && key == "Left") { item.Erase(); Redraw(); }
                     return true;
                 case "Return":
                 case "KP_Enter":
@@ -311,16 +330,6 @@ namespace Moonlight.Tpk.Ui
                 case "Escape":
                     Back?.Invoke();
                     return true;
-                case "BackSpace":
-                case "Delete":
-                    if (item?.Erase != null) { item.Erase(); Redraw(); }
-                    return true;
-            }
-            if (item?.Type != null && !string.IsNullOrEmpty(text) && text.Length == 1 && !char.IsControl(text[0]))
-            {
-                item.Type(text[0]);
-                Redraw();
-                return true;
             }
             return false;
         }

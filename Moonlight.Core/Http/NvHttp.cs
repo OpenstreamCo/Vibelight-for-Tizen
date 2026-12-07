@@ -127,7 +127,29 @@ namespace Moonlight.Core.Http
             _https = null;
         }
 
-        string Host => Address.Contains(':') && !Address.StartsWith("[") ? $"[{Address}]" : Address;
+        /// <summary>
+        /// The address for URLs: IPv6 in brackets, with the TV's interface added to a link-local one (see LocalNetwork).
+        /// </summary>
+        string Host
+        {
+            get
+            {
+                string a = LocalNetwork.WithScope(Address.Trim('[', ']'));
+                return a.Contains(':') ? $"[{a}]" : a;
+            }
+        }
+
+        /// <summary>
+        /// A GET. With a link-local address the Host header leaves the interface out: .NET 6 (the TV's) would send
+        /// "[fe80::1%3]:47989", which means nothing to the PC.
+        /// </summary>
+        Task<HttpResponseMessage> SendGet(HttpClient client, string url, CancellationToken ct)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Get, url);
+            if (request.RequestUri.HostNameType == UriHostNameType.IPv6 && request.RequestUri.IdnHost.Contains('%'))
+                request.Headers.Host = $"{LocalNetwork.ForUrl(Address.Trim('[', ']'))}:{request.RequestUri.Port}";
+            return client.SendAsync(request, ct);
+        }
 
         internal async Task<XElement> GetAsync(bool https, string command, string query, CancellationToken ct, int timeoutMs = 10000)
         {
@@ -141,12 +163,12 @@ namespace Moonlight.Core.Http
             HttpResponseMessage response;
             try
             {
-                response = await (https ? Https : _http).GetAsync(url, cts.Token).ConfigureAwait(false);
+                response = await SendGet(https ? Https : _http, url, cts.Token).ConfigureAwait(false);
             }
             catch (HttpRequestException e) when (https && e.InnerException is System.Security.Authentication.AuthenticationException)
             {
                 // One retry on a fresh TLS handshake (see AllowTlsResume above).
-                response = await Https.GetAsync(url, cts.Token).ConfigureAwait(false);
+                response = await SendGet(Https, url, cts.Token).ConfigureAwait(false);
             }
             using var disposeResponse = response;
             string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
@@ -265,7 +287,7 @@ namespace Moonlight.Core.Http
             string url = $"https://{Host}:{HttpsPort}/appasset?uniqueid={Identity.UniqueId}&uuid={Guid.NewGuid():N}&appid={appId}&AssetType=2&AssetIdx=0";
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(10000);
-            using var response = await Https.GetAsync(url, cts.Token).ConfigureAwait(false);
+            using var response = await SendGet(Https, url, cts.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode) return null;
             byte[] bytes = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
             bool png = bytes.Length > 8 && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47;
@@ -282,7 +304,7 @@ namespace Moonlight.Core.Http
             string url = $"https://{Host}:{HttpsPort}/api/abr/capabilities?uniqueid={Identity.UniqueId}&uuid={Guid.NewGuid():N}";
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(5000);
-            using var response = await Https.GetAsync(url, cts.Token).ConfigureAwait(false);
+            using var response = await SendGet(Https, url, cts.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode) return false;
             string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
             return body.Contains("\"runtime_bitrate\"");

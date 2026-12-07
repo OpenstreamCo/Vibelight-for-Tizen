@@ -130,7 +130,8 @@ namespace Moonlight.Core
 
         static async Task<IPAddress> ResolveAsync(string host, CancellationToken ct)
         {
-            if (IPAddress.TryParse(host.Trim('[', ']'), out var ip)) return ip;
+            // A link-local IPv6 address gets the TV's interface (fe80::1%3): the UDP streams need it as well.
+            if (IPAddress.TryParse(LocalNetwork.WithScope(host.Trim('[', ']')), out var ip)) return ip;
             var all = await Dns.GetHostAddressesAsync(host).ConfigureAwait(false);
             return all.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork) ?? all.First();
         }

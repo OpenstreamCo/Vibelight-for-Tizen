@@ -103,7 +103,8 @@ Vibelight come from them (see [Credits](#credits)).
   mode.
 
 **PCs and apps**
-- Finds PCs on the network (mDNS), adds them by IP address, and pairs them with a PIN.
+- Finds PCs on the network (mDNS), adds them by IP address (IPv4 or IPv6, in boxes made for the remote), and pairs
+  them with a PIN.
 - Wake-on-LAN: it keeps sending the packet and waits up to 2 minutes, and a PC can be woken automatically when opened.
 - Box art, favorite and hidden apps, app order, and resuming or quitting the running app.
 - Works with **Sunshine, Apollo and Vibepollo**. It reads Apollo and Vibepollo's per-client permissions and says what
