@@ -73,6 +73,24 @@ namespace Moonlight.Tpk.Ui
             };
         }
 
+        /// <summary>
+        /// A one-line label that is too wide for its box gets smaller text, down to minPx, instead of ending in "…": tile
+        /// labels in languages with long words ("Einstellungen", "Налаштування").
+        /// </summary>
+        public static void FitWidth(TextLabel label, float minPx = 20f)
+        {
+            try
+            {
+                float px = label.PixelSize;
+                while (px > minPx && label.NaturalSize2D.Width > label.Size2D.Width)
+                {
+                    px = Math.Max(minPx, px - 2f);
+                    label.PixelSize = px;
+                }
+            }
+            catch (Exception) { }   // the size is only a nicety
+        }
+
         /// <summary>A white icon from res/ui, tinted.</summary>
         public static ImageView Icon(string name, int x, int y, int size, Color tint = null)
         {

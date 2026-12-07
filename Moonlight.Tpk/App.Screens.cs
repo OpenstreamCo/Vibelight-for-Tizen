@@ -116,7 +116,9 @@ namespace Moonlight.Tpk
         {
             var v = new View();
             v.Add(Kit.Icon(icon, 28, (row.TileHeight - 48) / 2, 48, Theme.Text));
-            v.Add(Kit.Label(96, 0, row.TileWidth - 112, row.TileHeight, text, 28, Theme.Text, true));
+            var label = Kit.Label(96, 0, row.TileWidth - 112, row.TileHeight, text, 28, Theme.Text, true);
+            Kit.FitWidth(label);
+            v.Add(label);
             _grid.Add(row, v, activate);
         }
 
