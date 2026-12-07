@@ -140,8 +140,8 @@ package is signed again for each TV, the app only asks for public privileges.
 2. **Install Apps2Samsung** from its [releases](https://github.com/Apps2Samsung/Apps2Samsung/releases), on a
    computer or Android phone on the same network as the TV.
 3. **Download `Vibelight.tpk`** from the latest release on this repository's
-   [Releases page](https://github.com/OpenstreamCo/Vibelight-for-Tizen/releases). Until the first release is out,
-   build it (see [Build](#build)).
+   [Releases page](https://github.com/OpenstreamCo/Vibelight-for-Tizen/releases), or build it yourself (see
+   [Build](#build)).
 4. **Open Apps2Samsung** and select your TV. It can find the TV on the network, or you can enter its IP address.
    The first time, sign in to your Samsung account when asked, so that Apps2Samsung can create the certificate.
 5. **Choose a custom package**, select the downloaded `Vibelight.tpk`, and install it.
