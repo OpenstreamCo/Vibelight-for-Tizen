@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Threading;
 using Moonlight.Core;
@@ -275,7 +276,8 @@ namespace Moonlight.Tpk
             // otherwise the gamepad just seems broken.
             else if (_session.HostInfo?.MissingInputs() is string missing)
                 _toast.Show(T("The PC takes no {0} from this TV: allow it in its Web UI (Client Management)",
-                    missing.Replace("gamepads", T("gamepads")).Replace("keyboard", T("keyboard")).Replace("mouse", T("mouse"))), 8000);
+                    string.Join(T(", "), missing.Split(", ").Select(m =>   // ", " is "、" in Chinese
+                        m == "gamepads" ? T("gamepads") : m == "keyboard" ? T("keyboard") : T("mouse")))), 8000);
             _session.RequestIdrFrame();   // the player starts from an IDR
             _playStartMs = Clock.Milliseconds;
             Log.Info("stream: playing" + (_reconnectAttempt > 0 ? $" (reconnected, attempt {_reconnectAttempt})" : ""));

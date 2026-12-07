@@ -116,7 +116,8 @@ Vibelight come from them (see [Credits](#credits)).
 **Interface**
 - Made for the remote. Every setting has a help panel.
 - **In the TV's language**: the language is picked up automatically from the TV, and can also be chosen in the
-  settings. Available in English and Spanish.
+  settings. Available in English, Spanish, French, German, Italian, Portuguese (Brazilian), Polish, Russian, Ukrainian,
+  Korean and Chinese (Simplified and Traditional); any other language shows in English.
 - Input test and log screens for troubleshooting without a PC.
 
 ## Requirements
@@ -200,6 +201,8 @@ python tools/i18n_check.py              # missing, unused and broken texts of ev
 ```
 
 Keep the `{0}`, `{1}`… placeholders, and set `_language` to the language's own name. An empty text shows in English.
+The check (also run by GitHub Actions) fails only on a broken placeholder; a missing text is a warning, so a new
+feature does not wait for every language (`--strict` makes it fail too).
 The log stays in English on purpose, so that a log reads the same on any TV.
 
 ## Status
