@@ -12,6 +12,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- moonlight-cli's selftest feeds VideoStream packets directly. -->
+    <InternalsVisibleTo Include="moonlight-cli" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Managed Opus decoder, used only where there is no system libopus (the TV has one; Windows does not). -->
     <PackageReference Include="Concentus" Version="2.2.2" />
   </ItemGroup>

@@ -57,6 +57,8 @@ namespace Moonlight.Tpk
         public bool FlipAB, FlipXY;
         /// <summary>A notice over the video while the connection loses frames.</summary>
         public bool ConnectionWarnings = true;
+        /// <summary>After a lost frame, the host's next frame leaves the lost ones out instead of a full IDR (where the host offers it).</summary>
+        public bool RecoverWithoutIdr = true;
         // From moonlight-tv, Artemis, moonlight-qt and Vibepollo:
         /// <summary>Stick dead zone in percent (0 off), scaled so the stick still reaches its full range.</summary>
         public int StickDeadzonePct;
@@ -157,6 +159,7 @@ namespace Moonlight.Tpk
             s.FlipAB = B("flip_ab", s.FlipAB);
             s.FlipXY = B("flip_xy", s.FlipXY);
             s.ConnectionWarnings = B("connection_warnings", s.ConnectionWarnings);
+            s.RecoverWithoutIdr = B("recover_without_idr", s.RecoverWithoutIdr);
             s.StickDeadzonePct = Math.Max(0, Math.Min(50, I("stick_deadzone", s.StickDeadzonePct)));
             s.ScrollStick = Math.Max(0, Math.Min(ScrollSticks.Length - 1, I("scroll_stick", s.ScrollStick)));
             s.RememberMouseMode = B("remember_mouse_mode", s.RememberMouseMode);
@@ -188,6 +191,7 @@ namespace Moonlight.Tpk
                     "optimize_game_settings=" + (OptimizeGameSettings ? 1 : 0), "quit_app_after=" + (QuitAppAfter ? 1 : 0), "app_order=" + AppOrder,
                     "rumble=" + (Rumble ? 1 : 0), "swap_mouse_buttons=" + (SwapMouseButtons ? 1 : 0), "flip_ab=" + (FlipAB ? 1 : 0),
                     "flip_xy=" + (FlipXY ? 1 : 0), "connection_warnings=" + (ConnectionWarnings ? 1 : 0),
+                    "recover_without_idr=" + (RecoverWithoutIdr ? 1 : 0),
                     "stick_deadzone=" + StickDeadzonePct, "scroll_stick=" + ScrollStick, "remember_mouse_mode=" + (RememberMouseMode ? 1 : 0),
                     "mouse_mode_on=" + (MouseModeOn ? 1 : 0), "reverse_scroll=" + (ReverseScroll ? 1 : 0), "keep_awake=" + (KeepAwake ? 1 : 0),
                     "live_bitrate=" + (LiveBitrate ? 1 : 0), "continuous_audio=" + (ContinuousAudio ? 1 : 0), "vibepollo_off=1",
@@ -215,6 +219,7 @@ namespace Moonlight.Tpk
             ContinuousAudio = ContinuousAudio,
             VirtualDisplay = VirtualDisplay == 1 ? true : VirtualDisplay == 2 ? false : (bool?)null,
             ScaleFactor = ScaleFactor,
+            ReferenceFrameInvalidation = RecoverWithoutIdr,
         };
 
         public Media.PlayerOptions ToPlayerOptions() => new Media.PlayerOptions
@@ -239,7 +244,7 @@ namespace Moonlight.Tpk
             PadMouseToggle = d.PadMouseToggle; MouseRelative = d.MouseRelative; Hdr = d.Hdr;
             OptimizeGameSettings = d.OptimizeGameSettings; QuitAppAfter = d.QuitAppAfter; AppOrder = d.AppOrder;
             Rumble = d.Rumble; SwapMouseButtons = d.SwapMouseButtons; FlipAB = d.FlipAB; FlipXY = d.FlipXY;
-            ConnectionWarnings = d.ConnectionWarnings;
+            ConnectionWarnings = d.ConnectionWarnings; RecoverWithoutIdr = d.RecoverWithoutIdr;
             StickDeadzonePct = d.StickDeadzonePct; ScrollStick = d.ScrollStick; RememberMouseMode = d.RememberMouseMode;
             MouseModeOn = d.MouseModeOn; ReverseScroll = d.ReverseScroll; KeepAwake = d.KeepAwake;
             AdaptiveBitrate = d.AdaptiveBitrate; LiveBitrate = d.LiveBitrate; ContinuousAudio = d.ContinuousAudio; ViewOnly = d.ViewOnly; StreamSummary = d.StreamSummary;

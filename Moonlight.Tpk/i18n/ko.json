@@ -191,6 +191,8 @@
   "Adds max_num_reorder_frames = 0 to the stream when the PC's encoder leaves it out, so the decoder does not hold frames back.": "PC 인코더가 max_num_reorder_frames = 0을 넣지 않으면 이 값을 추가하여 디코더가 프레임을 붙잡아 두지 않게 합니다.",
   "Decoder headroom": "디코더 여유",
   "Sets the decoder up for at least 1080p, so the picture still shows when the PC sends a bigger size than asked (for example a resumed app).": "디코더를 최소 1080p로 설정하여, PC가 요청보다 큰 크기를 보내도(예: 이어서 실행하는 앱) 화면이 계속 표시되게 합니다.",
+  "Recover without a keyframe": "키프레임 없이 복구",
+  "When the network loses a frame, the PC is asked to leave it out of its next frame instead of sending a whole keyframe (reference frame invalidation, as in Moonlight). The picture comes back sooner, above all over Wi-Fi, where the big burst of a keyframe is often lost again. Only with PCs that offer it (Sunshine with an NVIDIA GPU); with the others a lost frame waits for a keyframe. Turn it off if the picture breaks up after a frame is lost.": "네트워크에서 프레임이 손실되면 전체 키프레임을 보내는 대신 다음 프레임에서 손실된 프레임을 빼도록 PC에 요청합니다(참조 프레임 무효화, Moonlight와 동일). 특히 키프레임의 큰 패킷 묶음이 다시 손실되기 쉬운 Wi-Fi에서 화면이 더 빨리 돌아옵니다. 이를 지원하는 PC(NVIDIA GPU를 쓰는 Sunshine)에서만 작동하며, 그 밖의 PC에서는 손실된 프레임이 키프레임을 기다립니다. 프레임이 손실된 뒤 화면이 깨지면 끄세요.",
   "Reconnect by itself": "자동 재연결",
   "When the connection drops (Wi-Fi, the PC busy for a moment), the stream starts again on its own a few times before giving up.": "연결이 끊기면(Wi-Fi 문제, PC가 잠시 바쁜 경우 등) 포기하기 전에 몇 번 자동으로 스트리밍을 다시 시작합니다.",
   "Connection warnings": "연결 경고",

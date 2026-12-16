@@ -834,6 +834,10 @@ namespace Moonlight.Tpk
                     T("Adds max_num_reorder_frames = 0 to the stream when the PC's encoder leaves it out, so the decoder does not hold frames back.")),
                 Toggle(T("Decoder headroom"), () => s.DecoderHeadroom, v => s.DecoderHeadroom = v,
                     T("Sets the decoder up for at least 1080p, so the picture still shows when the PC sends a bigger size than asked (for example a resumed app).")),
+                Toggle(T("Recover without a keyframe"), () => s.RecoverWithoutIdr, v => s.RecoverWithoutIdr = v,
+                    T("When the network loses a frame, the PC is asked to leave it out of its next frame instead of sending a whole keyframe " +
+                      "(reference frame invalidation, as in Moonlight). The picture comes back sooner, above all over Wi-Fi, where the big burst of a keyframe is often lost again. " +
+                      "Only with PCs that offer it (Sunshine with an NVIDIA GPU); with the others a lost frame waits for a keyframe. Turn it off if the picture breaks up after a frame is lost.")),
                 Toggle(T("Reconnect by itself"), () => s.AutoReconnect, v => s.AutoReconnect = v,
                     T("When the connection drops (Wi-Fi, the PC busy for a moment), the stream starts again on its own a few times before giving up.")),
                 Toggle(T("Connection warnings"), () => s.ConnectionWarnings, v => s.ConnectionWarnings = v,
