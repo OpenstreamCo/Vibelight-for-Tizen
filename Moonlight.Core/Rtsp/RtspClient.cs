@@ -21,6 +21,10 @@ namespace Moonlight.Core.Rtsp
         public uint ControlConnectData;
         public bool HostSupportsHevc;
         public bool HostSupportsAv1;
+        /// <summary>The host takes reference frame invalidation requests (x-nv-video[0].refPicInvalidation in DESCRIBE).</summary>
+        public bool HostSupportsRfi;
+        /// <summary>Reference frame invalidation is on for this stream: the host offers it and the client asked for it.</summary>
+        public bool ReferenceFrameInvalidation;
         public uint EncryptionSupported;
         public uint EncryptionRequested;
         public uint EncryptionEnabled;
@@ -144,6 +148,8 @@ namespace Moonlight.Core.Rtsp
             session.Describe = describe.Body;
             session.HostSupportsHevc = describe.Body.Contains("sprop-parameter-sets=AAAAAU");
             session.HostSupportsAv1 = describe.Body.Contains("AV1/90000");   // Sunshine offers it only when its encoder can
+            session.HostSupportsRfi = describe.Body.Contains("x-nv-video[0].refPicInvalidation");   // as moonlight-common-c checks it
+            session.ReferenceFrameInvalidation = session.HostSupportsRfi && config.ReferenceFrameInvalidation;
             session.EncryptionSupported = SdpUInt(describe.Body, "x-ss-general.encryptionSupported");
             session.EncryptionRequested = SdpUInt(describe.Body, "x-ss-general.encryptionRequested");
             if ((session.EncryptionRequested & (SsEncVideo | SsEncAudio)) != 0)
@@ -274,7 +280,10 @@ namespace Moonlight.Core.Rtsp
             Add("x-nv-clientSupportHevc", c.Codec == VideoCodec.Hevc ? 1 : 0);
             Add("x-nv-vqos[0].bitStreamFormat", c.Codec == VideoCodec.Av1 ? 2 : c.Codec == VideoCodec.Hevc ? 1 : 0);
             Add("x-nv-video[0].dynamicRangeMode", c.Hdr ? 1 : 0);
-            Add("x-nv-video[0].maxNumReferenceFrames", 1);
+            // 0 lets the host pick (Sunshine keeps 5 for H.264 and HEVC, 8 for AV1), so a frame after a loss can refer to
+            // an older one: moonlight-common-c sends it when its decoder takes invalidation. 1 keeps every other host and
+            // the setting turned off as they were.
+            Add("x-nv-video[0].maxNumReferenceFrames", s.ReferenceFrameInvalidation ? 0 : 1);
             Add("x-nv-video[0].clientRefreshRateX100", c.Fps * 100);
             Add("x-nv-audio.surround.numChannels", 2);
             Add("x-nv-audio.surround.channelMask", 3);

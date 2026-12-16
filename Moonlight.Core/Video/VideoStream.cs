@@ -44,14 +44,19 @@ namespace Moonlight.Core.Video
     public sealed class VideoStats
     {
         public long PacketsReceived, PacketsRecovered, FramesComplete, FramesLost, IdrRequests;
+        /// <summary>Reference frame invalidation: requests sent, and frames that recovered the stream without an IDR.</summary>
+        public long Invalidations, Recoveries;
         public long FecValidations, FecValidationFailures;
         public long Bytes;
     }
 
     /// <summary>
     /// Receives the video RTP stream, recovers lost packets with the FEC parity Sunshine sends (one to four FEC
-    /// blocks per frame), and reassembles frames. Port of the logic in RtpVideoQueue.c and VideoDepacketizer.c,
-    /// simplified for H.264/HEVC: on any lost frame we drop P-frames and ask for an IDR.
+    /// blocks per frame), and reassembles frames. Port of the logic in RtpVideoQueue.c and VideoDepacketizer.c.
+    /// After a lost frame, the frames that follow it are dropped until the stream can be decoded again: from the host's
+    /// first frame after a reference frame invalidation (frame type 5, or 4 for intra refresh) when the host takes them,
+    /// otherwise from an IDR. Like moonlight-common-c, the host is asked only once a frame gets through again: while the
+    /// network still loses packets, a request only brings an IDR burst that is lost too, and adds to the congestion.
     /// </summary>
     public sealed class VideoStream : IDisposable
     {
@@ -72,6 +77,16 @@ namespace Moonlight.Core.Video
         public event Action<VideoFrame> FrameReady;
         /// <summary>Raised when a frame was lost and an IDR frame is needed.</summary>
         public event Action IdrNeeded;
+        /// <summary>
+        /// Raised when frames first..last can't be decoded and the host should encode its next frame without them
+        /// (reference frame invalidation). Only with <see cref="ReferenceFrameInvalidation"/>.
+        /// </summary>
+        public event Action<uint, uint> InvalidateReferenceFrames;
+        /// <summary>
+        /// The host takes reference frame invalidation requests and may keep older frames as references: recover from a
+        /// lost frame with its next frame instead of a full IDR. Set before Start.
+        /// </summary>
+        public bool ReferenceFrameInvalidation { get; set; }
         /// <summary>Drops one data packet now and then and checks FEC recovers it (testing only).</summary>
         public bool FecValidation { get; set; }
         /// <summary>Drops this percentage of received packets on purpose (testing FEC and IDR recovery).</summary>
@@ -97,10 +112,20 @@ namespace Moonlight.Core.Video
         int _lastBlock;
         readonly Block[] _blocks = new Block[4];
         long _frameFirstPacketUs;
-        bool _waitingForIdr = true;
+        // Recovery state (moonlight-common-c's VideoDepacketizer.c).
+        bool _waitingForIdr = true;            // only an IDR can be decoded now
+        bool _waitingForRecovery;              // or, with invalidation, the host's first frame after an invalidation
+        bool _waitingForNextComplete;          // a frame was lost: ask the host once a whole frame gets through again
+        bool _idrDelivered;
+        uint _firstUndelivered;                // the first frame the decoder hasn't got since the last one delivered
+        int _consecutiveDrops;
         long _lastIdrRequestMs = -10000;
         uint _lastDeliveredFrame;
         bool _deliveredAny;
+        /// <summary>Frames lost or dropped in a row before asking for an IDR whatever the mode (moonlight-common-c's limit).</summary>
+        const int ConsecutiveDropLimit = 120;
+        /// <summary>While waiting for an IDR, ask again after this long without a request (a lost request or IDR).</summary>
+        const int IdrRetryMs = 1000;
         readonly Random _random = new Random(1);
         readonly Random _dropRandom = new Random(2);
         readonly Dictionary<(uint, int), (byte[][] data, int dataShards, int parityShards)> _validation = new Dictionary<(uint, int), (byte[][], int, int)>();
@@ -189,8 +214,11 @@ namespace Moonlight.Core.Video
             }
         }
 
-        /// <summary>Returns true when the buffer was kept (stored in a block).</summary>
-        bool AddPacket(byte[] p, int length)
+        /// <summary>
+        /// Returns true when the buffer was kept (stored in a block). The buffer must be at least the block size (packet
+        /// size + 16) long. Internal for moonlight-cli's selftest, which feeds it packets without a network.
+        /// </summary>
+        internal bool AddPacket(byte[] p, int length)
         {
             byte rtpHeader = p[0];
             int dataOffset = 12 + ((rtpHeader & 0x10) != 0 ? 4 : 0);
@@ -221,13 +249,13 @@ namespace Moonlight.Core.Video
             if (_haveFrame && frameIndex != _frameIndex)
             {
                 // A new frame started before the current one completed.
-                FrameLost(_frameIndex);
+                FrameLost(_frameIndex, PartialFrameType() == 2);
                 ResetFrame();
             }
             if (!_haveFrame)
             {
                 if (_seenAny && frameIndex != _lastSeenFrame + 1)
-                    FrameLost(frameIndex - 1);                         // whole frames vanished in between
+                    FrameLost(frameIndex - 1, false);                  // whole frames vanished in between
                 _haveFrame = true;
                 _seenAny = true;
                 _frameIndex = frameIndex;
@@ -393,17 +421,10 @@ namespace Moonlight.Core.Video
             _deliveredAny = true;
             ResetFrame();
 
-            if (_waitingForIdr)
+            if (!Decodable(frameIndex, frameType, isIdr, pos))
             {
-                if (!isIdr)
-                {
-                    ArrayPool<byte>.Shared.Return(data);
-                    Stats.FramesLost++;
-                    MaybeRequestIdr();
-                    return;
-                }
-                _waitingForIdr = false;
-                Log.Info($"video: IDR frame {frameIndex} received ({pos} bytes)");
+                ArrayPool<byte>.Shared.Return(data);
+                return;
             }
             Stats.FramesComplete++;
             FrameReady?.Invoke(new VideoFrame
@@ -444,21 +465,92 @@ namespace Moonlight.Core.Video
             return false;
         }
 
-        void FrameLost(uint frameIndex)
+        /// <summary>
+        /// Whether a complete frame can go to the decoder. A frame that can't is dropped, and it tells us the network
+        /// delivers again: that is when the host is asked for an IDR, or to invalidate the frames the decoder misses.
+        /// </summary>
+        bool Decodable(uint frameIndex, int frameType, bool isIdr, int length)
         {
-            Stats.FramesLost++;
-            if (!_waitingForIdr) Log.Info($"video: frame {frameIndex} lost; waiting for an IDR frame");
-            _waitingForIdr = true;
-            MaybeRequestIdr();
+            if (isIdr)
+            {
+                if (_waitingForIdr || _waitingForRecovery) Log.Info($"video: IDR frame {frameIndex} received ({length} bytes)");
+                _waitingForIdr = _waitingForRecovery = false;
+            }
+            else if (_waitingForRecovery && !_waitingForIdr && (frameType == 5 || frameType == 4))
+            {
+                _waitingForRecovery = false;
+                Stats.Recoveries++;
+                Log.Info($"video: frame {frameIndex} recovers the stream without an IDR ({(frameType == 5 ? "P-frame after the invalidation" : "intra refresh")}, {length} bytes)");
+            }
+
+            if (_waitingForIdr || _waitingForRecovery)
+            {
+                Stats.FramesLost++;
+                if (_waitingForIdr)
+                {
+                    if (_waitingForNextComplete || Clock.Milliseconds - _lastIdrRequestMs >= IdrRetryMs) RequestIdr();
+                }
+                else
+                {
+                    Stats.Invalidations++;
+                    InvalidateReferenceFrames?.Invoke(_firstUndelivered, frameIndex);
+                }
+                _waitingForNextComplete = false;
+                CountDrop();
+                return false;
+            }
+
+            _waitingForNextComplete = false;
+            _consecutiveDrops = 0;
+            _firstUndelivered = frameIndex + 1;
+            if (isIdr) _idrDelivered = true;
+            return true;
         }
 
-        void MaybeRequestIdr()
+        void FrameLost(uint frameIndex, bool lostIdr)
         {
-            long now = Clock.Milliseconds;
-            if (now - _lastIdrRequestMs < 500) return;
-            _lastIdrRequestMs = now;
+            Stats.FramesLost++;
+            // Invalidation needs a decoded IDR to fall back on; a lost IDR is needed whole.
+            if (!ReferenceFrameInvalidation || !_idrDelivered || _waitingForIdr || lostIdr)
+            {
+                if (!_waitingForIdr) Log.Info($"video: frame {frameIndex} lost; waiting for an IDR frame");
+                _waitingForIdr = true;
+                _waitingForRecovery = false;
+            }
+            else
+            {
+                if (!_waitingForRecovery) Log.Info($"video: frame {frameIndex} lost; asking the host to leave it out of its next frames");
+                _waitingForRecovery = true;
+            }
+            _waitingForNextComplete = true;
+            CountDrop();
+        }
+
+        void CountDrop()
+        {
+            if (++_consecutiveDrops < ConsecutiveDropLimit) return;
+            _consecutiveDrops = 0;
+            Log.Info($"video: {ConsecutiveDropLimit} frames in a row lost or dropped; asking for an IDR frame");
+            _waitingForIdr = true;
+            _waitingForRecovery = false;
+            RequestIdr();
+        }
+
+        void RequestIdr()
+        {
+            _lastIdrRequestMs = Clock.Milliseconds;
             Stats.IdrRequests++;
             IdrNeeded?.Invoke();
+        }
+
+        /// <summary>The frame type in the header of the frame being assembled, when its first packet arrived (else 0).</summary>
+        int PartialFrameType()
+        {
+            var b = _blocks[0];
+            var first = b?.Shards[0];
+            if (first == null) return 0;
+            int start = b.DataOffset + NvHeader;
+            return b.Lengths[0] >= start + 8 && first[start] == 0x01 ? first[start + 3] : 0;
         }
 
         void ResetFrame()
@@ -478,7 +570,8 @@ namespace Moonlight.Core.Video
         public void ForceWaitForIdr()
         {
             _waitingForIdr = true;
-            MaybeRequestIdr();
+            _waitingForRecovery = false;
+            RequestIdr();
         }
 
         public void Dispose()

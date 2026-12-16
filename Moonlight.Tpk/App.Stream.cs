@@ -140,7 +140,7 @@ namespace Moonlight.Tpk
                     new List<MenuItem> { new MenuItem(T("Cancel"), cancel) }, cancel, 0, infoLines: 2, icon: "play");
 
             var http = NewHttp(host);
-            var session = new StreamSession(http, config) { ViewOnly = _settings.ViewOnly };
+            var session = new StreamSession(http, config) { ViewOnly = _settings.ViewOnly, DropPercent = TestDropPercent() };
             var hostStats = new HostFrameStats(config.Fps);
             _hostStats = hostStats;
             session.FrameReady += f => { hostStats.Add(f); _player?.Enqueue(f); };
@@ -601,7 +601,9 @@ namespace Moonlight.Tpk
             if (seconds == 0 || seconds > 0.4) { _lastFrames = frames; _lastBytes = bytes; _lastSubmitted = submitted; _lastStatsMs = now; }
             var p = player?.Stats;
             return $"{c.Width}×{c.Height} {c.Fps} fps {c.Codec}{HdrText(c)} · {rate}\n" +
-                   $"network: lost frames {vs?.FramesLost}, FEC recovered {vs?.PacketsRecovered} packets, IDR requests {vs?.IdrRequests}, RTT {session.ControlRttMs} ms\n" +
+                   $"network: lost frames {vs?.FramesLost}, FEC recovered {vs?.PacketsRecovered} packets, IDR requests {vs?.IdrRequests}, " +
+                   (session.Rtsp?.ReferenceFrameInvalidation == true ? $"recovered without IDR {vs?.Recoveries} ({vs?.Invalidations} requests), " : "") +
+                   $"RTT {session.ControlRttMs} ms\n" +
                    (p == null ? "player: -\n" :
                    (player.LowLatencyActive
                        ? $"player: {p.State}, {p.Mode}, delay {p.PlayerDelayMs} ms, decode {p.DecodeMs} ms, frame age at submit {p.AgeMs} ms, latency {p.Latency}, prepared in {p.PrepareMs} ms\n"
@@ -657,7 +659,7 @@ namespace Moonlight.Tpk
             string sound = player.AudioActive
                 ? $"audio player {p.AudioSubmitted} full {p.AudioFull} notready {p.AudioNotReady}"
                 : $"audio {_audio?.Written}/{_audio?.Dropped}";
-            return $"{rates}; lost {vs?.FramesLost} fec {vs?.PacketsRecovered} idr {vs?.IdrRequests} rtt {session.ControlRttMs} ms; " +
+            return $"{rates}; lost {vs?.FramesLost} fec {vs?.PacketsRecovered} idr {vs?.IdrRequests} rfi {vs?.Recoveries}/{vs?.Invalidations} rtt {session.ControlRttMs} ms; " +
                    $"{p.State} {p.Mode}: delay {p.PlayerDelayMs} ms (max {max.delay}), decode {p.DecodeMs} ms (max {max.decode}), age {p.AgeMs} ms (max {max.age}), lead {p.LeadMs} (max {max.lead}), " +
                    $"queued {p.DepthMs} ms, latency {p.Latency}; {p.ClientText()}; drops full {p.DroppedFull} queue {p.DroppedQueue} idr {p.SkippedUntilIdr} player {p.PlayerDropped} errors {p.Errors}; " +
                    $"{sound}{AudioWindow(sec)}; {_hostStats?.Take()}; pads {_router.Describe()}";

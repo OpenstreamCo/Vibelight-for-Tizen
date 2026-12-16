@@ -191,6 +191,8 @@
   "Adds max_num_reorder_frames = 0 to the stream when the PC's encoder leaves it out, so the decoder does not hold frames back.": "電腦的編碼器未寫入 max_num_reorder_frames = 0 時，將其加入串流，讓解碼器不再保留畫格。",
   "Decoder headroom": "解碼器餘裕",
   "Sets the decoder up for at least 1080p, so the picture still shows when the PC sends a bigger size than asked (for example a resumed app).": "將解碼器至少依 1080p 設定，這樣即使電腦傳送的尺寸大於要求的尺寸（例如繼續執行的應用程式），畫面仍能顯示。",
+  "Recover without a keyframe": "無需關鍵畫格即可復原",
+  "When the network loses a frame, the PC is asked to leave it out of its next frame instead of sending a whole keyframe (reference frame invalidation, as in Moonlight). The picture comes back sooner, above all over Wi-Fi, where the big burst of a keyframe is often lost again. Only with PCs that offer it (Sunshine with an NVIDIA GPU); with the others a lost frame waits for a keyframe. Turn it off if the picture breaks up after a frame is lost.": "網路遺失一個畫格時，請電腦在下一個畫格中不再參考它，而不是傳送一整個關鍵畫格（參考畫格失效，與 Moonlight 相同）。畫面會更快恢復，尤其是在 Wi-Fi 下，關鍵畫格的大量封包常會再次遺失。僅適用於支援此功能的電腦（使用 NVIDIA 顯示卡的 Sunshine）；其他電腦遺失畫格後仍需等待關鍵畫格。如果遺失畫格後畫面出現破圖，請關閉此項。",
   "Reconnect by itself": "自動重新連線",
   "When the connection drops (Wi-Fi, the PC busy for a moment), the stream starts again on its own a few times before giving up.": "連線中斷時（Wi-Fi 不穩、電腦短暫忙碌），串流會自動重新開始，嘗試幾次後才放棄。",
   "Connection warnings": "連線警告",

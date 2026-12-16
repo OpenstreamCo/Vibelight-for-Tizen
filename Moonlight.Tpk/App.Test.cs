@@ -16,11 +16,23 @@ namespace Moonlight.Tpk
     /// <summary>
     /// Test drivers for runs over SSH, where nobody holds the remote. Each is switched on by an environment variable that
     /// the installed app never gets: MOONLIGHT_AUTOTEST (streams from a host), MOONLIGHT_REPLAY (plays a file through the
-    /// player) and MOONLIGHT_KEYS (presses keys in the menus, for screenshots).
+    /// player), MOONLIGHT_KEYS (presses keys in the menus, for screenshots) and MOONLIGHT_DROP (drops video packets).
     /// </summary>
     partial class App
     {
         bool _autotest;
+
+        /// <summary>
+        /// MOONLIGHT_DROP=percent: the video stream drops that share of its packets on purpose, to see the stream recover
+        /// from lost frames on the TV (moonlight-cli's --drop). 0 without it, as in the installed app.
+        /// </summary>
+        static int TestDropPercent()
+        {
+            int.TryParse(Environment.GetEnvironmentVariable("MOONLIGHT_DROP"), out int percent);
+            percent = Math.Clamp(percent, 0, 90);
+            if (percent > 0) Log.Info($"test: dropping {percent} % of the video packets on purpose (MOONLIGHT_DROP)");
+            return percent;
+        }
 
         /// <summary>
         /// MOONLIGHT_AUTOTEST="address:port|app|seconds|step;step…", each step a comma list of settings (key=value, the

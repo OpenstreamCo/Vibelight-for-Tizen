@@ -41,6 +41,12 @@ namespace Moonlight.Core
         /// it is 10-bit SDR. Turned off at start when the host's encoder has no 10-bit mode for the codec.
         /// </summary>
         public bool Hdr;
+        /// <summary>
+        /// Recover from a lost frame with the host's next frame instead of a full IDR (reference frame invalidation), as
+        /// Moonlight does. Only used when the host offers it (Sunshine with NVENC): the RTSP setup then lets the encoder
+        /// keep older frames as references, and the client asks it to stop using the frames it lost.
+        /// </summary>
+        public bool ReferenceFrameInvalidation = true;
 
         /// <summary>AES key for the control stream (rikey); also given to /launch.</summary>
         public byte[] RemoteInputAesKey = RandomBytes(16);

@@ -92,6 +92,8 @@ namespace Moonlight.Core
             var rtsp = new RtspClient(url, address.ToString());
             Rtsp = await rtsp.HandshakeAsync(_config, ct).ConfigureAwait(false);
             Log.Info($"session: ports audio {Rtsp.AudioPort}, video {Rtsp.VideoPort}, control {Rtsp.ControlPort}; encryption {Rtsp.EncryptionEnabled}");
+            Log.Info("session: reference frame invalidation " + (Rtsp.ReferenceFrameInvalidation ? "on" :
+                !Rtsp.HostSupportsRfi ? "off (the host doesn't offer it; a lost frame waits for an IDR)" : "off (turned off in the settings)"));
 
             _control = new ControlStream(_config.RemoteInputAesKey, (Rtsp.EncryptionEnabled & RtspClient.SsEncControlV2) != 0);
             _control.Rumble += (n, lo, hi) => Rumble?.Invoke(n, lo, hi);
@@ -105,9 +107,15 @@ namespace Moonlight.Core
             _control.ConnectionLost += reason => End("control connection lost: " + reason);
             await _control.StartAsync(new IPEndPoint(address, Rtsp.ControlPort), Rtsp.ControlConnectData, ct).ConfigureAwait(false);
 
-            _video = new VideoStream(new IPEndPoint(address, Rtsp.VideoPort), Rtsp.VideoPingPayload, _config.PacketSize, _config.Codec) { FecValidation = FecValidation, DropPercent = DropPercent };
+            _video = new VideoStream(new IPEndPoint(address, Rtsp.VideoPort), Rtsp.VideoPingPayload, _config.PacketSize, _config.Codec)
+            {
+                FecValidation = FecValidation,
+                DropPercent = DropPercent,
+                ReferenceFrameInvalidation = Rtsp.ReferenceFrameInvalidation,
+            };
             _video.FrameReady += f => FrameReady?.Invoke(f);
             _video.IdrNeeded += () => _control?.RequestIdrFrame();
+            _video.InvalidateReferenceFrames += (first, last) => _control?.InvalidateReferenceFrames(first, last);
             _video.Start();
 
             _audio = new AudioStream(new IPEndPoint(address, Rtsp.AudioPort), Rtsp.AudioPingPayload);
