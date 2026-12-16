@@ -140,7 +140,7 @@ namespace Moonlight.Tpk
                     new List<MenuItem> { new MenuItem(T("Cancel"), cancel) }, cancel, 0, infoLines: 2, icon: "play");
 
             var http = NewHttp(host);
-            var session = new StreamSession(http, config) { ViewOnly = _settings.ViewOnly };
+            var session = new StreamSession(http, config) { ViewOnly = _settings.ViewOnly, DropPercent = TestDropPercent() };
             var hostStats = new HostFrameStats(config.Fps);
             _hostStats = hostStats;
             session.FrameReady += f => { hostStats.Add(f); _player?.Enqueue(f); };
