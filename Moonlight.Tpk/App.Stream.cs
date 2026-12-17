@@ -3,6 +3,7 @@ using System.Linq;
 using System.Collections.Generic;
 using System.Threading;
 using Moonlight.Core;
+using Moonlight.Core.Audio;
 using Moonlight.Core.Http;
 using Moonlight.Core.Input;
 using Moonlight.Core.Video;
@@ -106,7 +107,7 @@ namespace Moonlight.Tpk
         long _lastFrames, _lastBytes, _lastSubmitted, _lastStatsMs;
         int _rumbleLogged, _statsTicks;
         long _logFrames, _logBytes, _logSubmitted, _logMs;
-        long _logAudioRx, _logAudioMissing, _logAudioWritten, _logAudioDropped;
+        long _logAudioRx, _logAudioMissing, _logAudioWritten, _logAudioDropped, _logAudioRefused, _logAudioFailed, _logAudioIgnored;
         int _logGc0, _logGc1, _logGc2;
         StallWatch _stallWatch;
         HostFrameStats _hostStats;
@@ -611,9 +612,19 @@ namespace Moonlight.Tpk
                    $"dropped: full {p.DroppedFull}, queue {p.DroppedQueue}, waiting for IDR {p.SkippedUntilIdr}, by the player {p.PlayerDropped}, errors {p.Errors}{(player.LastError != null ? " · " + player.LastError : "")}\n") +
                    (player != null && player.AudioActive
                        ? $"audio (player): {au?.PacketsReceived} packets, concealed {au?.PacketsConcealed}, played {p.AudioSubmitted}, " +
-                         $"refused (player full) {p.AudioFull}, before start {p.AudioNotReady}\n"
-                       : $"audio: {au?.PacketsReceived} packets, concealed {au?.PacketsConcealed}, played {_audio?.Written}, dropped {_audio?.Dropped} ({_audio?.DropDetail}){(_audio?.Error != null ? " · " + _audio.Error : "")}\n") +
+                         $"refused (player full) {p.AudioFull}, before start {p.AudioNotReady}{AudioErrors(au)}\n"
+                       : $"audio: {au?.PacketsReceived} packets, concealed {au?.PacketsConcealed}, played {_audio?.Written}, dropped {_audio?.Dropped} ({_audio?.DropDetail}){AudioErrors(au)}{(_audio?.Error != null ? " · " + _audio.Error : "")}\n") +
                    $"gamepads: {_router.Describe()} · game mode {(_gameModeOn ? "requested" : "off")}";
+        }
+
+        /// <summary>The audio's failures for the overlay, only those that happened: nothing on a healthy stream.</summary>
+        static string AudioErrors(AudioStats au)
+        {
+            if (au == null) return "";
+            string text = (au.DecodeErrors > 0 ? $", decoder refused {au.DecodeErrors}" : "") +
+                          (au.OutputErrors > 0 ? $", output failed {au.OutputErrors}" : "") +
+                          (au.IgnoredPackets > 0 ? $", not audio {au.IgnoredPackets}" : "");
+            return text;
         }
 
         /// <summary>One line for the log: rates since the previous line, and the delays seen.</summary>
@@ -632,10 +643,13 @@ namespace Moonlight.Tpk
             long rx = au?.PacketsReceived ?? 0, missing = au?.MissingPackets ?? 0;
             long written = ps != null ? ps.AudioSubmitted : audio?.Written ?? 0;
             long dropped = ps != null ? ps.AudioTrimmed + ps.AudioFull + ps.AudioNotReady : audio?.Dropped ?? 0;
+            long refused = au?.DecodeErrors ?? 0, failed = au?.OutputErrors ?? 0, ignored = au?.IgnoredPackets ?? 0;
             string line = sec <= 0 ? "" :
                 $" (5 s: rx {rx - _logAudioRx} missing {missing - _logAudioMissing} gap max {au?.TakeMaxGap()} ms, decode max {au?.TakeMaxDecode() / 1000.0:0.0} ms, played {written - _logAudioWritten} " +
-                $"dropped {dropped - _logAudioDropped}; app stall max {stall.max} ms, {stall.count} over {StallWatch.StallMs}; GC {g0 - _logGc0}/{g1 - _logGc1}/{g2 - _logGc2})";
+                $"dropped {dropped - _logAudioDropped}, decoder refused {refused - _logAudioRefused} output failed {failed - _logAudioFailed} not audio {ignored - _logAudioIgnored}; " +
+                $"app stall max {stall.max} ms, {stall.count} over {StallWatch.StallMs}; GC {g0 - _logGc0}/{g1 - _logGc1}/{g2 - _logGc2})";
             _logAudioRx = rx; _logAudioMissing = missing; _logAudioWritten = written; _logAudioDropped = dropped;
+            _logAudioRefused = refused; _logAudioFailed = failed; _logAudioIgnored = ignored;
             _logGc0 = g0; _logGc1 = g1; _logGc2 = g2;
             return line;
         }

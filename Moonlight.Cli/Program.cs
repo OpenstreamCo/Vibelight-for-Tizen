@@ -199,7 +199,7 @@ namespace Moonlight.Cli
                 var au = session.AudioStats;
                 long f, b;
                 lock (fileLock) { f = frames; b = bytes; }
-                Console.WriteLine($"fps {f - lastFrames,3}  {(b - lastBytes) * 8 / 1e6,6:0.0} Mbps  frames {f}  lost {vs.FramesLost}  pkts {vs.PacketsReceived}  fec-recovered {vs.PacketsRecovered}  idr-req {vs.IdrRequests}  rfi {vs.Recoveries}/{vs.Invalidations}  rtt {session.ControlRttMs} ms  audio {au.PacketsReceived} (concealed {au.PacketsConcealed})" +
+                Console.WriteLine($"fps {f - lastFrames,3}  {(b - lastBytes) * 8 / 1e6,6:0.0} Mbps  frames {f}  lost {vs.FramesLost}  pkts {vs.PacketsReceived}  fec-recovered {vs.PacketsRecovered}  idr-req {vs.IdrRequests}  rfi {vs.Recoveries}/{vs.Invalidations}  rtt {session.ControlRttMs} ms  audio {au.PacketsReceived} (concealed {au.PacketsConcealed}, refused {au.DecodeErrors}, output failed {au.OutputErrors}, not audio {au.IgnoredPackets})" +
                                   (session.FecValidation ? $"  fec-check {vs.FecValidations}/{vs.FecValidationFailures} bad" : ""));
                 lastFrames = f;
                 lastBytes = b;
@@ -372,6 +372,7 @@ namespace Moonlight.Cli
             if (!InputPackets()) failures++;
             if (!Addresses()) failures++;
             if (!LossRecovery()) failures++;
+            if (!AudioFailures()) failures++;
             return failures == 0 ? 0 : 1;
         }
 
@@ -440,6 +441,72 @@ namespace Moonlight.Cli
             }
 
             Console.WriteLine($"loss recovery: {(failed.Count == 0 ? "ok" : string.Join(", ", failed) + " failed")}");
+            return failed.Count == 0;
+        }
+
+        /// <summary>
+        /// AudioStream fed over loopback UDP: a good packet is decoded, and what goes wrong is counted where it went wrong
+        /// (packets that are not audio, packets the decoder refuses, an output that throws) instead of being lost.
+        /// </summary>
+        static bool AudioFailures()
+        {
+            var failed = new List<string>();
+            void Check(string what, bool ok) { if (!ok) failed.Add(what); }
+
+            using var host = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork,
+                System.Net.Sockets.SocketType.Dgram, System.Net.Sockets.ProtocolType.Udp);
+            host.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
+            var audio = new Moonlight.Core.Audio.AudioStream((System.Net.IPEndPoint)host.LocalEndPoint, null);
+            var client = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, audio.LocalPort);
+            int delivered = 0, deliveredSamples = 0;
+            bool outputThrows = false;
+            audio.Samples += (pcm, n) =>
+            {
+                if (outputThrows) throw new InvalidOperationException("output test");
+                delivered++;
+                deliveredSamples = n;
+            };
+            audio.Start();
+            var stats = audio.Stats;
+
+            // 5 ms of a 440 Hz tone, as the host sends it.
+            var encoder = Concentus.OpusCodecFactory.CreateEncoder(48000, 2, Concentus.Enums.OpusApplication.OPUS_APPLICATION_AUDIO);
+            var tone = new short[240 * 2];
+            for (int i = 0; i < 240; i++) tone[2 * i] = tone[2 * i + 1] = (short)(8000 * Math.Sin(2 * Math.PI * 440 * i / 48000));
+            var opus = new byte[1000];
+            int opusLength = encoder.Encode(tone, 240, opus, opus.Length);
+
+            void Send(byte type, ushort seq, ReadOnlySpan<byte> payload)
+            {
+                var packet = new byte[12 + payload.Length];
+                packet[0] = 0x80;
+                packet[1] = type;
+                packet[2] = (byte)(seq >> 8);
+                packet[3] = (byte)seq;
+                payload.CopyTo(packet.AsSpan(12));
+                host.SendTo(packet, client);
+            }
+            bool WaitFor(Func<bool> done)
+            {
+                for (int i = 0; i < 200 && !done(); i++) Thread.Sleep(10);
+                return done();
+            }
+
+            Send(97, 1, opus.AsSpan(0, opusLength));
+            Check("a good packet is decoded", WaitFor(() => delivered == 1) && deliveredSamples == 240 * 2 && stats.DecodeErrors == 0);
+            Send(127, 2, new byte[20]);                                  // FEC: expected, not counted
+            Send(96, 2, new byte[20]);
+            host.SendTo(new byte[4], client);                            // too short for an RTP header
+            Check("packets that are not audio are counted", WaitFor(() => stats.IgnoredPackets == 2) && stats.PacketsReceived == 1);
+            Send(97, 2, new byte[] { 0x03, 0x00 });                      // code 3 with no frames: OPUS_INVALID_PACKET
+            Check("a packet the decoder refuses is counted", WaitFor(() => stats.DecodeErrors == 1) && delivered == 1);
+            outputThrows = true;
+            Send(97, 3, opus.AsSpan(0, opusLength));
+            Check("an output that throws is counted apart", WaitFor(() => stats.OutputErrors == 1) && stats.DecodeErrors == 1);
+            Check("audio packets received", stats.PacketsReceived == 3 && stats.MissingPackets == 0);
+            audio.Dispose();
+
+            Console.WriteLine($"audio failures: {(failed.Count == 0 ? "ok" : string.Join(", ", failed) + " failed")}");
             return failed.Count == 0;
         }
 
