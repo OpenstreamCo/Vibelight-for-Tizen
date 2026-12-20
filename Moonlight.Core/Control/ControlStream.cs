@@ -22,8 +22,13 @@ namespace Moonlight.Core.Control
                      TypeRumbleTriggers = 0x5500, TypeSetMotion = 0x5501, TypeSetLed = 0x5502, TypeAdaptiveTriggers = 0x5503;
 
         readonly ENetPeer _peer = new ENetPeer();
-        readonly AesGcm _aes;
+        // One cipher per direction, as moonlight-common-c keeps one context for each: sends encrypt on the caller's
+        // thread (input, the ping timer, IDR requests) while host messages decrypt on the ENet thread. On Linux an
+        // AesGcm is one OpenSSL context, and two threads using it at once give wrong tags (the host ends the session:
+        // "Failed to verify tag") and throw (the ping timer's exception closed the app).
+        readonly AesGcm _encrypt, _decrypt;
         readonly bool _encrypted;
+        bool _pingFailed;
         readonly object _sendLock = new object();
         uint _seq;
         Timer _pingTimer;
@@ -41,7 +46,11 @@ namespace Moonlight.Core.Control
         public ControlStream(byte[] aesKey, bool encrypted)
         {
             _encrypted = encrypted;
-            if (encrypted) _aes = new AesGcm(aesKey);
+            if (encrypted)
+            {
+                _encrypt = new AesGcm(aesKey);
+                _decrypt = new AesGcm(aesKey);
+            }
             _peer.Received += OnReceived;
             _peer.Disconnected += reason => { if (!_stopped) ConnectionLost?.Invoke(reason); };
         }
@@ -61,7 +70,16 @@ namespace Moonlight.Core.Control
             if (_stopped) return;
             var payload = new byte[8];
             BinaryPrimitives.WriteUInt32LittleEndian(payload, 4);
-            Send(TypePeriodicPing, payload, ChannelGeneric, true);
+            // On a timer thread an exception would close the app: a failed ping is only logged, once.
+            try
+            {
+                Send(TypePeriodicPing, payload, ChannelGeneric, true);
+            }
+            catch (Exception e)
+            {
+                if (!_pingFailed) Log.Warn("control: periodic ping failed: " + e.Message);
+                _pingFailed = true;
+            }
         }
 
         public void RequestIdrFrame()
@@ -114,7 +132,7 @@ namespace Moonlight.Core.Control
                     BinaryPrimitives.WriteUInt32LittleEndian(iv, seq);
                     iv[10] = (byte)'C';   // client originated
                     iv[11] = (byte)'C';   // control stream
-                    _aes.Encrypt(iv, plain, packet.AsSpan(24), packet.AsSpan(8, 16));
+                    _encrypt.Encrypt(iv, plain, packet.AsSpan(24), packet.AsSpan(8, 16));
                 }
                 _peer.Send(channel, packet, reliable);
             }
@@ -157,7 +175,7 @@ namespace Moonlight.Core.Control
                 iv[11] = (byte)'C';
                 try
                 {
-                    _aes.Decrypt(iv, data.AsSpan(headerSize + 16, cipherLength), data.AsSpan(headerSize, 16), plain);
+                    _decrypt.Decrypt(iv, data.AsSpan(headerSize + 16, cipherLength), data.AsSpan(headerSize, 16), plain);
                 }
                 catch (CryptographicException)
                 {
@@ -225,7 +243,8 @@ namespace Moonlight.Core.Control
         {
             Stop();
             _peer.Dispose();
-            _aes?.Dispose();
+            _encrypt?.Dispose();
+            _decrypt?.Dispose();
         }
     }
 }
