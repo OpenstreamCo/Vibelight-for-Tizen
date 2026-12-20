@@ -42,6 +42,7 @@ namespace Moonlight.Cli
                 switch (positional[0])
                 {
                     case "selftest": return SelfTest();
+                    case "controlstress": return ControlCipher(Int(options, "seconds", 10)) ? 0 : 1;
                     case "sps": return Sps(positional[1]);
                     case "pads": return Pads(Int(options, "seconds", 5));
                     case "tvcheck": return TvCheck();
@@ -373,7 +374,208 @@ namespace Moonlight.Cli
             if (!Addresses()) failures++;
             if (!LossRecovery()) failures++;
             if (!AudioFailures()) failures++;
+            if (!ControlCipher(2)) failures++;
             return failures == 0 ? 0 : 1;
+        }
+
+        /// <summary>
+        /// The control stream against a host on loopback that sends rumble without a pause while two pads send input, as
+        /// in a game with two players. Every input packet must pass the host's AES-GCM check (Sunshine ends the session
+        /// on the first that fails: "Failed to verify tag"), every rumble must be read, and no send may throw. The
+        /// encryption and the decryption run on different threads; on Linux (OpenSSL) one AesGcm can't do both at once.
+        /// moonlight-cli controlstress [--seconds N] runs it longer, on the TV.
+        /// </summary>
+        static bool ControlCipher(int seconds)
+        {
+            const int CmdAck = 1, CmdConnect = 2, CmdDisconnect = 4, CmdPing = 5, CmdReliable = 6, CmdUnreliable = 7;
+            int[] sizes = { 0, 8, 48, 44, 8, 4, 6, 8, 24, 8, 12, 16, 24 };
+            var key = new byte[16];
+            System.Security.Cryptography.RandomNumberGenerator.Fill(key);
+            using var hostDecrypt = new System.Security.Cryptography.AesGcm(key);   // only the host's receive thread
+            using var hostEncrypt = new System.Security.Cryptography.AesGcm(key);   // only the host's rumble thread
+            using var host = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork,
+                System.Net.Sockets.SocketType.Dgram, System.Net.Sockets.ProtocolType.Udp);
+            host.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
+            host.ReceiveTimeout = 200;
+            System.Net.EndPoint client = null;
+            var control = new Moonlight.Core.Control.ControlStream(key, true);
+            long inputVerified = 0, inputSent = 0, rejected = 0, sendThrew = 0, rumbleSent = 0, rumbleRead = 0, clientRefused = 0;
+            string firstThrow = null;
+            var seen = new HashSet<int>();
+            bool stop = false, hostStop = false;   // the senders, and the fake host after the last packets
+            var prevSink = Log.Sink;
+            Log.Sink = line => { if (line.Contains("failed authentication")) Interlocked.Increment(ref clientRefused); };
+            control.Rumble += (n, lo, hi) => Interlocked.Increment(ref rumbleRead);
+
+            void Ack(int channel, int seq, int sentTime)
+            {
+                var a = new byte[12];
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(a, 0x8000);   // peer 0, session 0, sent time follows
+                a[4] = CmdAck;
+                a[5] = (byte)channel;
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(a.AsSpan(6), (ushort)seq);
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(a.AsSpan(8), (ushort)seq);
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(a.AsSpan(10), (ushort)sentTime);
+                host.SendTo(a, client);
+            }
+
+            // What Sunshine does with an encrypted control message (stream.cpp, IDX_ENCRYPTED).
+            void Verify(ReadOnlySpan<byte> m)
+            {
+                if (m.Length < 24 || System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(m) != 0x0001) { rejected++; return; }
+                int length = System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(m.Slice(2));
+                uint seq = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(m.Slice(4));
+                int cipherLength = length - 4 - 16;
+                if (cipherLength < 4 || 24 + cipherLength > m.Length) { rejected++; return; }
+                Span<byte> iv = stackalloc byte[12];
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(iv, seq);
+                iv[10] = (byte)'C';
+                iv[11] = (byte)'C';
+                var plain = new byte[cipherLength];
+                try { hostDecrypt.Decrypt(iv, m.Slice(24, cipherLength), m.Slice(8, 16), plain); }
+                catch (System.Security.Cryptography.CryptographicException) { rejected++; return; }
+                if (System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(plain) == 0x0206) inputVerified++;
+            }
+
+            var receiver = new Thread(() =>
+            {
+                var buf = new byte[4096];
+                while (!Volatile.Read(ref hostStop))
+                {
+                    int n;
+                    System.Net.EndPoint from = new System.Net.IPEndPoint(System.Net.IPAddress.Any, 0);
+                    try { n = host.ReceiveFrom(buf, ref from); }
+                    catch (System.Net.Sockets.SocketException) { continue; }
+                    catch (ObjectDisposedException) { break; }
+                    client ??= from;
+                    int sentTime = System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(buf.AsSpan(2));
+                    for (int pos = 4; pos + 4 <= n;)
+                    {
+                        int cmd = buf[pos] & 0x0F;
+                        if (cmd == 0 || cmd >= sizes.Length || pos + sizes[cmd] > n) break;
+                        int channel = buf[pos + 1], seq = System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(buf.AsSpan(pos + 2));
+                        int start = pos;
+                        pos += sizes[cmd];
+                        if (cmd == CmdConnect)
+                        {
+                            var verify = new byte[4 + 44];
+                            System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(verify, 0x8000);
+                            verify[4] = 3 | 0x80;                                                                 // VERIFY_CONNECT
+                            verify[5] = 0xFF;
+                            System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(verify.AsSpan(6), 1);
+                            System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(verify.AsSpan(8), 7);      // the client's outgoing peer id
+                            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(verify.AsSpan(12), 1392);  // MTU
+                            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(verify.AsSpan(16), 65536); // window
+                            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(verify.AsSpan(20), 0x30);  // channels
+                            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(verify.AsSpan(32), 5000);  // throttle interval
+                            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(verify.AsSpan(36), 2);
+                            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(verify.AsSpan(40), 2);
+                            Buffer.BlockCopy(buf, start + 40, verify, 44, 4);                                     // connect id, as sent
+                            host.SendTo(verify, client);
+                            continue;
+                        }
+                        if (cmd == CmdReliable || cmd == CmdUnreliable)
+                        {
+                            int length = System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(buf.AsSpan(pos - 2));
+                            if (pos + length > n) break;
+                            // A resent reliable packet is checked once, as ENet hands it to Sunshine once.
+                            if (cmd == CmdUnreliable || seen.Add(channel << 16 | seq)) Verify(buf.AsSpan(pos, length));
+                            pos += length;
+                        }
+                        if ((buf[start] & 0x80) != 0 && (cmd == CmdReliable || cmd == CmdPing || cmd == CmdDisconnect)) Ack(channel, seq, sentTime);
+                    }
+                }
+            }) { IsBackground = true, Name = "fake host" };
+            receiver.Start();
+
+            try
+            {
+                if (!control.StartAsync((System.Net.IPEndPoint)host.LocalEndPoint, 0, CancellationToken.None).Wait(3000))
+                {
+                    Console.WriteLine("control cipher: the control stream did not connect");
+                    return false;
+                }
+
+                // Rumble from the host on channel 0, as reliable ENet packets with Sunshine's encrypted header.
+                var rumbler = new Thread(() =>
+                {
+                    ushort enetSeq = 0;
+                    uint seq = 0;
+                    var plain = new byte[4 + 10];
+                    Span<byte> iv = stackalloc byte[12];
+                    while (!Volatile.Read(ref stop))
+                    {
+                        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(plain, 0x010b);
+                        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(plain.AsSpan(2), 10);
+                        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(plain.AsSpan(8), (ushort)(seq & 1));   // controller
+                        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(plain.AsSpan(10), (ushort)(seq * 7));  // low motor
+                        var d = new byte[4 + 6 + 8 + 16 + plain.Length];
+                        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(d, 0x8000);
+                        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(d.AsSpan(2), (ushort)Clock.Milliseconds);
+                        d[4] = CmdReliable | 0x80;
+                        d[5] = 0;
+                        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(d.AsSpan(6), ++enetSeq);
+                        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(d.AsSpan(8), (ushort)(8 + 16 + plain.Length));
+                        var m = d.AsSpan(10);
+                        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(m, 0x0001);
+                        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(m.Slice(2), (ushort)(4 + 16 + plain.Length));
+                        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(m.Slice(4), seq);
+                        iv.Clear();
+                        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(iv, seq);
+                        iv[10] = (byte)'H';
+                        iv[11] = (byte)'C';
+                        hostEncrypt.Encrypt(iv, plain, m.Slice(24), m.Slice(8, 16));
+                        seq++;
+                        host.SendTo(d, client);
+                        Interlocked.Increment(ref rumbleSent);
+                        Thread.Sleep(1);
+                    }
+                }) { IsBackground = true, Name = "fake host rumble" };
+                rumbler.Start();
+
+                // Two pads, each sending a new stick position about every millisecond.
+                var pads = Enumerable.Range(0, 2).Select(pad => new Thread(() =>
+                {
+                    short x = 0;
+                    while (!Volatile.Read(ref stop))
+                    {
+                        var packet = Moonlight.Core.Input.InputPackets.MultiController(pad, 3, new GamepadState { LeftStickX = x += 97, RightTrigger = (byte)x });
+                        try
+                        {
+                            control.SendInput(packet, (byte)(Moonlight.Core.Control.ControlStream.ChannelGamepadBase + pad));
+                            Interlocked.Increment(ref inputSent);
+                        }
+                        catch (Exception e)
+                        {
+                            if (Interlocked.Increment(ref sendThrew) == 1) firstThrow = e.GetType().Name + ": " + e.Message;
+                        }
+                        Thread.Sleep(1);
+                    }
+                }) { IsBackground = true, Name = "pad " + pad }).ToList();
+                pads.ForEach(t => t.Start());
+
+                Thread.Sleep(seconds * 1000);
+                Volatile.Write(ref stop, true);
+                pads.ForEach(t => t.Join());
+                rumbler.Join();
+                // Whatever is still on the way: the last input and rumble packets, and the acknowledgements.
+                for (int i = 0; i < 50 && Interlocked.Read(ref rumbleRead) + Interlocked.Read(ref clientRefused) < Interlocked.Read(ref rumbleSent); i++) Thread.Sleep(20);
+                Thread.Sleep(100);
+            }
+            finally
+            {
+                Volatile.Write(ref stop, true);
+                control.Dispose();
+                Volatile.Write(ref hostStop, true);
+                receiver.Join(1000);
+                Log.Sink = prevSink;
+            }
+
+            bool ok = rejected == 0 && sendThrew == 0 && clientRefused == 0 && inputSent > 0 && inputVerified >= inputSent && rumbleRead == rumbleSent;
+            Console.WriteLine($"control cipher: {seconds} s, input {inputSent} sent, {inputVerified} verified by the host, {rejected} rejected " +
+                              $"(Sunshine ends the session on the first), {sendThrew} sends threw{(firstThrow != null ? " (" + firstThrow + ")" : "")}; " +
+                              $"rumble {rumbleSent} sent, {rumbleRead} read, {clientRefused} failed authentication: {(ok ? "ok" : "FAILED")}");
+            return ok;
         }
 
         /// <summary>
