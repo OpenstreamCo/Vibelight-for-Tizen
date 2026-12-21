@@ -336,7 +336,9 @@ namespace Moonlight.Tpk
             // Measured on a Tizen 9 TV: AV1 3840x2160 at 90 and 120 fps is refused at prepare (it decodes a 4K frame in
             // about 15 ms, so 60 fps is its limit); say what to change instead of only "could not be prepared".
             string shown = reason;
-            if (reason.Contains("could not be prepared") && config.Fps > 60)
+            if (reason.Contains("could not be prepared") && config.Fps > 120)
+                shown = T("The TV's player does not take {0} fps. Rates above 120 are experimental: choose 120 fps or less.", config.Fps);
+            else if (reason.Contains("could not be prepared") && config.Fps > 60)
                 shown = T("The TV's decoder does not take {0}×{1} at {2} fps. Choose 60 fps, or a lower resolution (1440p or 1080p) for 90 or 120 fps.",
                           config.Width, config.Height, config.Fps);
             EndStream("video: " + reason, false, T("Video: {0}", shown));

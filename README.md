@@ -78,7 +78,8 @@ Vibelight come from them (see [Credits](#credits)).
 ## Features
 
 **Streaming**
-- H.264, HEVC and AV1, HDR10 (10-bit, with HEVC or AV1), 720p to 4K, 30 to 120 fps, bitrate up to 150 Mbps, or Auto.
+- H.264, HEVC and AV1, HDR10 (10-bit, with HEVC or AV1), 720p to 4K, 30 to 120 fps (144, 165 and 240 with
+  **Unlock all frame rates**, experimental and untested), bitrate up to 150 Mbps, or Auto.
 - Reed-Solomon forward error correction, plus an IDR request when a frame can't be recovered.
 - Resolution, frame rate, bitrate, codec and HDR can be changed from the stream menu: the stream restarts in place,
   without leaving the app.
@@ -210,6 +211,8 @@ The log stays in English on purpose, so that a log reads the same on any TV.
 Vibelight is young, and has been tested on a single TV: a Samsung with Tizen 9. What is known so far:
 
 - 4K above 60 fps is refused by that TV's decoder. For 90 and 120 fps, use 1440p or 1080p (not tested yet).
+- **Unlock all frame rates** (off by default) adds 144, 165 and 240 fps. They are untested: the TV's player may refuse
+  them, and the PC only sends that many frames with a screen (or a virtual display) that fast.
 - The newest input features (relative mouse, on-screen keyboard, gamepad as mouse, keeping the pads away from the TV
   while playing) have had less testing than the streaming path.
 - "Keep the TV on" isn't supported by the test TV, which answers that the operation isn't supported.
@@ -230,7 +233,8 @@ it says so:
   port of `h264_sps.c`), the player lead measurement and the game mode call.
 - [brightcraft/moonlight-tizen](https://github.com/brightcraft/moonlight-tizen): swapping A/B and X/Y, quitting the app
   on disconnect, optimizing game settings, automatic Wake-on-LAN, the auto bitrate formula, app order, the rumble and
-  mouse button options, forgetting all PCs, connection warnings, the controls screen and the keyboard shortcuts.
+  mouse button options, forgetting all PCs, connection warnings, the controls screen, the keyboard shortcuts and the
+  Unlock all frame rates option.
 - [mariotaku/moonlight-tv](https://github.com/mariotaku/moonlight-tv): favorite and hidden apps, the stick dead zone,
   view-only mode and keep-awake.
 - [ClassicOldSong/moonlight-android (Artemis)](https://github.com/ClassicOldSong/moonlight-android): scrolling with a
