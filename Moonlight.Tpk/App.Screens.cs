@@ -754,8 +754,11 @@ namespace Moonlight.Tpk
                     d => s.Resolution = (s.Resolution + d + Settings.Resolutions.Length) % Settings.Resolutions.Length,
                     T("The picture size the PC encodes. 1080p suits most TVs and networks. 1440p and 4K need a strong PC and a wired network. " +
                       "A resumed app may keep the size it was started with; quit it on the PC to change it.")),
-                Choice(T("Frame rate"), () => s.Fps + " fps", d => s.Fps = Settings.Step(Settings.FrameRates, s.Fps, d),
+                Choice(T("Frame rate"), () => s.Fps + " fps", d => s.Fps = Settings.Step(s.OfferedFrameRates, s.Fps, d),
                     T("Frames per second. 60 is smooth and what most TVs show; 120 needs a 120 Hz TV and input. Less frames also means more delay per frame.")),
+                Toggle(T("Unlock all frame rates"), () => s.UnlockFrameRates, s.SetUnlockFrameRates,
+                    T("Experimental. Frame rate also offers 144, 165 and 240 fps. The TV's player may refuse them or drop frames, and the PC " +
+                      "only sends that many with a screen that fast (or a virtual display). It does not make the TV any faster. Off, 120 is the most.")),
                 Choice(T("Bitrate"), () => s.BitrateText(), d => s.BitrateKbps = Settings.Step(Settings.Bitrates, s.BitrateKbps, d),
                     T("How much data the stream uses. Higher is sharper. About 20 Mbps for 1080p60, 40-80 for 4K. Lower it if the picture breaks up over Wi-Fi. " +
                       "Auto works it out from the resolution, frame rate, codec and HDR (brightcraft's formula: 15 Mbps for 1080p60 H.264, 36 for 4K60 HEVC).")),

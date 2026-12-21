@@ -11,6 +11,8 @@ namespace Moonlight.Tpk
     {
         public static readonly (int w, int h)[] Resolutions = { (1280, 720), (1920, 1080), (2560, 1440), (3840, 2160) };
         public static readonly int[] FrameRates = { 30, 60, 90, 120 };
+        /// <summary>With <see cref="UnlockFrameRates"/>: the rates above 120 too, which a TV's player may refuse.</summary>
+        public static readonly int[] UnlockedFrameRates = { 30, 60, 90, 120, 144, 165, 240 };
         /// <summary>0 is Auto: <see cref="AutoBitrateKbps"/>.</summary>
         public static readonly int[] Bitrates = { 0, 5000, 10000, 15000, 20000, 30000, 40000, 50000, 60000, 80000, 100000, 150000 };
         public static readonly string[] AppOrders = { "As on the PC", "A to Z", "Z to A" };   // i18n: translated where shown
@@ -22,6 +24,8 @@ namespace Moonlight.Tpk
 
         public int Resolution = 1;      // index in Resolutions
         public int Fps = 60;
+        /// <summary>Frame rate also offers 144, 165 and 240 (brightcraft/moonlight-tizen's "Unlock all frame rates").</summary>
+        public bool UnlockFrameRates;
         public int BitrateKbps = 20000;
         public VideoCodec Codec = VideoCodec.H264;
         public bool PlayAudioOnHost;
@@ -133,7 +137,9 @@ namespace Moonlight.Tpk
             int I(string k, int d) => map.TryGetValue(k, out var v) && int.TryParse(v, out var n) ? n : d;
             bool B(string k, bool d) => map.TryGetValue(k, out var v) ? v == "1" : d;
             s.Resolution = Math.Max(0, Math.Min(Resolutions.Length - 1, I("resolution", s.Resolution)));
+            s.UnlockFrameRates = B("unlock_fps", s.UnlockFrameRates);
             s.Fps = I("fps", s.Fps);
+            if (!s.UnlockFrameRates) s.Fps = Math.Min(s.Fps, FrameRates[FrameRates.Length - 1]);
             s.BitrateKbps = I("bitrate", s.BitrateKbps);
             if (map.ContainsKey("codec")) s.Codec = (VideoCodec)Math.Max(0, Math.Min(2, I("codec", (int)s.Codec)));
             else if (map.ContainsKey("hevc")) s.Codec = B("hevc", false) ? VideoCodec.Hevc : VideoCodec.H264;   // files from 0.1/0.2
@@ -182,7 +188,7 @@ namespace Moonlight.Tpk
             {
                 File.WriteAllLines(_path, new[]
                 {
-                    "resolution=" + Resolution, "fps=" + Fps, "bitrate=" + BitrateKbps, "codec=" + (int)Codec,
+                    "resolution=" + Resolution, "fps=" + Fps, "unlock_fps=" + (UnlockFrameRates ? 1 : 0), "bitrate=" + BitrateKbps, "codec=" + (int)Codec,
                     "audio_on_host=" + (PlayAudioOnHost ? 1 : 0), "tv_game_mode=" + (TvGameMode ? 1 : 0),
                     "target_lead_ms=" + TargetLeadMs, "patch_sps=" + (PatchSps ? 1 : 0), "show_stats=" + (ShowStats ? 1 : 0),
                     "low_latency=" + (LowLatency ? 1 : 0), "skip_picture_quality=" + (SkipPictureQuality ? 1 : 0), "decoder_headroom=" + (DecoderHeadroom ? 1 : 0),
@@ -236,7 +242,7 @@ namespace Moonlight.Tpk
         /// <summary>Copies every setting from another instance (restore the defaults).</summary>
         public void CopyFrom(Settings d)
         {
-            Resolution = d.Resolution; Fps = d.Fps; BitrateKbps = d.BitrateKbps; Codec = d.Codec;
+            Resolution = d.Resolution; Fps = d.Fps; UnlockFrameRates = d.UnlockFrameRates; BitrateKbps = d.BitrateKbps; Codec = d.Codec;
             PlayAudioOnHost = d.PlayAudioOnHost; TvGameMode = d.TvGameMode; TargetLeadMs = d.TargetLeadMs;
             PatchSps = d.PatchSps; ShowStats = d.ShowStats; LowLatency = d.LowLatency;
             SkipPictureQuality = d.SkipPictureQuality; DecoderHeadroom = d.DecoderHeadroom;
@@ -262,6 +268,16 @@ namespace Moonlight.Tpk
             double codec = Codec == VideoCodec.Av1 ? 0.4 : Codec == VideoCodec.Hevc ? 0.6 : 1.0;
             double kbps = (double)w * h * Fps / (hdr ? 6630.5 : 8309) * codec;
             return Math.Clamp((int)Math.Round(kbps / 1000) * 1000, 5000, 150000);
+        }
+
+        /// <summary>The rates the Frame rate setting steps through.</summary>
+        public int[] OfferedFrameRates => UnlockFrameRates ? UnlockedFrameRates : FrameRates;
+
+        /// <summary>Turns "Unlock all frame rates" on or off; off, a rate above 120 comes back to 120.</summary>
+        public void SetUnlockFrameRates(bool on)
+        {
+            UnlockFrameRates = on;
+            if (!on) Fps = Math.Min(Fps, FrameRates[FrameRates.Length - 1]);
         }
 
         public string BitrateText() => BitrateKbps > 0 ? BitrateKbps / 1000 + " Mbps" : T("Auto ({0} Mbps)", AutoBitrateKbps() / 1000);
