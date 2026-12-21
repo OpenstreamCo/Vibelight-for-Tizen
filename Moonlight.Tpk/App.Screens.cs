@@ -52,6 +52,7 @@ namespace Moonlight.Tpk
                             : OpenedFromApps2Samsung ? T("Apps2Samsung stays behind and hides the video: open Vibelight from the TV's app list")
                             : T("Stream games and your desktop from your PC (Sunshine, Apollo or Vibepollo)");
             _hints.Set(("◀▶▲▼", T("Move")), ("OK", T("Open")), ("BACK", T("Exit")));
+            ShowNewVersionNotice();
 
             _grid.Clear();
             _grid.ViewTop = 200;
@@ -242,6 +243,11 @@ namespace Moonlight.Tpk
                 });
             }
             items.Add(new MenuItem(T("Try again"), () => ShowApps(host)) { Icon = "search" });
+            items.Add(new MenuItem(T("Change its address"), () => ShowEditHost(host, () => ShowOffline(host)))
+            {
+                Icon = "settings",
+                Help = T("When the PC's address or its host's port changed. It stays paired: the TV checks that it is the same PC."),
+            });
             items.Add(new MenuItem(T("Forget this PC"), () => ForgetHost(host)) { Icon = "trash" });
             items.Add(new MenuItem(T("Back"), () => ShowHosts()));
             _menu.Show(T("{0} is offline", host.Name ?? host.Address),
@@ -372,13 +378,56 @@ namespace Moonlight.Tpk
         {
             _screen = "add";
             ShowLayer(grid: false);
-            if (_addressPicker == null)
-            {
-                _addressPicker = new AddressPicker { Changed = AddHostHints, Connect = AddHost };
-            }
+            if (_addressPicker == null) _addressPicker = new AddressPicker { Changed = AddHostHints };
+            _editingHost = null;
+            _addressPicker.Connect = AddHost;
             _menu.Show(T("Add a PC"), AddHostInfo(), new List<MenuItem>(), () => ShowHosts(), 0, infoLines: 4, icon: "add",
                        content: _addressPicker);
             _addressPicker.Start();
+        }
+
+        /// <summary>The saved PC whose address the picker is changing, or null when it adds one.</summary>
+        SavedHost _editingHost;
+
+        /// <summary>The address picker with a saved PC's address and port, to change them (the WebRTC client's "edit").</summary>
+        void ShowEditHost(SavedHost host, Action back)
+        {
+            _screen = "add";
+            ShowLayer(grid: false);
+            if (_addressPicker == null) _addressPicker = new AddressPicker { Changed = AddHostHints };
+            _editingHost = host;
+            _addressPicker.Connect = (address, port) => MoveHost(host, address, port, back);
+            _addressPicker.Preset(host.Address, host.HttpPort);
+            _menu.Show(T("Address of {0}", host.Name ?? host.Address), AddHostInfo(), new List<MenuItem>(), back, 0, infoLines: 4, icon: "pc",
+                       content: _addressPicker);
+            _addressPicker.Start(T("Save and connect"));
+        }
+
+        /// <summary>Saves the new address and opens the PC there; the pinned certificate makes sure it is the same PC.</summary>
+        void MoveHost(SavedHost host, string address, int port, Action back)
+        {
+            if (!IsPcAddress(address, port)) return;
+            string before = host.Address + ":" + host.HttpPort;
+            if (string.Equals(host.Address, address, StringComparison.OrdinalIgnoreCase) && host.HttpPort == port) { ShowApps(host); return; }
+            var oldKey = HostKey(host.Address, host.HttpPort);
+            bool moved;
+            try { moved = _store.Move(host, address, port); }
+            catch (Exception e)
+            {
+                Log.Warn("hosts: could not change the address: " + e.Message);
+                _toast.Show(T("Could not save the new address: {0}", e.Message), 8000);
+                return;
+            }
+            if (!moved)
+            {
+                _toast.Show(T("Another saved PC already has the address {0}", address + ":" + port), 6000);
+                return;
+            }
+            _hostState.TryRemove(oldKey, out _);
+            _editingHost = null;
+            Log.Info($"hosts: {host.Name ?? "a PC"} moved from {before} to {address}:{port}");
+            _toast.Show(T("{0} saved at {1}", host.Name ?? address, address + ":" + port));
+            ShowApps(host);
         }
 
         string AddHostInfo() => _addressPicker.IPv6
@@ -395,7 +444,7 @@ namespace Moonlight.Tpk
             var p = _addressPicker;
             _menu.SetInfo(AddHostInfo());
             if (p.OnMode) _hints.Set(("◀▶", "IPv4 / IPv6"), ("▼", T("Address")), ("BACK", T("Back")));
-            else if (p.OnButton) _hints.Set(("OK", T("Connect")), ("▲", T("Address")), ("BACK", T("Back")));
+            else if (p.OnButton) _hints.Set(("OK", _editingHost != null ? T("Save") : T("Connect")), ("▲", T("Address")), ("BACK", T("Back")));
             else if (p.Editing && p.IPv6 && !p.OnPort) _hints.Set(("▲▼", "0 – f"), ("◀▶", T("Digit")), ("OK", T("Done")));
             else if (p.Editing) _hints.Set(("▲▼", "+1 / −1"), ("◀▶", T("Box")), ("0-9", T("Type")), ("OK", T("Done")));
             else _hints.Set(("◀▶", T("Box")), ("OK", T("Change")), ("0-9", T("Type")), ("▲", "IPv4 / IPv6"), ("▼", T("Connect")),
@@ -404,6 +453,15 @@ namespace Moonlight.Tpk
 
         void AddHost(string address, int port)
         {
+            if (!IsPcAddress(address, port)) return;
+            var saved = _store.Find(address, port);
+            if (saved != null && saved.ServerCertificate != null) ShowApps(saved);
+            else ShowPair(address, port, address);
+        }
+
+        /// <summary>Whether the picker's address can be a PC's; if not, a notice says what to change.</summary>
+        bool IsPcAddress(string address, int port)
+        {
             if (_addressPicker.IPv6)
             {
                 // The PC's part of the address is its last four groups: all zero is the network, never a PC.
@@ -411,12 +469,12 @@ namespace Moonlight.Tpk
                 if (ip.Equals(IPAddress.IPv6Any) || ip.IsIPv6Multicast || IPAddress.IsLoopback(ip) || port < 1)
                 {
                     _toast.Show(T("{0} is not a PC's address", LocalNetwork.ForUrl(address) + ":" + port));
-                    return;
+                    return false;
                 }
                 if (ip.GetAddressBytes().Skip(8).All(b => b == 0))
                 {
                     _toast.Show(T("{0} is not a PC: change the last four groups to the PC's", address));
-                    return;
+                    return false;
                 }
             }
             else
@@ -425,17 +483,15 @@ namespace Moonlight.Tpk
                 if (address.StartsWith("0.", StringComparison.Ordinal) || port < 1)
                 {
                     _toast.Show(T("{0} is not a PC's address", address + ":" + port));
-                    return;
+                    return false;
                 }
                 if (address.EndsWith(".0", StringComparison.Ordinal) || address.EndsWith(".255", StringComparison.Ordinal))
                 {
                     _toast.Show(T("{0} is not a PC: change the last number to the PC's", address));
-                    return;
+                    return false;
                 }
             }
-            var saved = _store.Find(address, port);
-            if (saved != null && saved.ServerCertificate != null) ShowApps(saved);
-            else ShowPair(address, port, address);
+            return true;
         }
 
         // ---------------------------------------------------------------- pairing
@@ -787,8 +843,10 @@ namespace Moonlight.Tpk
                 Toggle(T("Sound output"), () => s.AudioInPlayer, v => s.AudioInPlayer = v,
                     T("Low latency: the sound goes through the video player, which in game mode has its own fast output (tens of ms less than the system mixer). " +
                       "System mixer: the TV's usual sound path, as in versions up to 0.2."), T("Low latency"), T("System mixer")),
-                Toggle(T("Statistics over the video"), () => s.ShowStats, v => s.ShowStats = v,
-                    T("Shows frame rate, bitrate, lost frames and the player's delay in the corner while streaming.")),
+                Choice(T("Statistics over the video"), () => T(Settings.StatsModes[s.StatsMode]),
+                    d => s.StatsMode = (s.StatsMode + d + Settings.StatsModes.Length) % Settings.StatsModes.Length,
+                    T("Compact: the frame rate and the latency from the PC to the screen, in a corner. Detailed: also the bitrate, lost frames, " +
+                      "each part of the latency (the PC, the network, the TV) and the player. Ctrl+Alt+Shift+S on a keyboard changes it while streaming.")),
                 Toggle(T("Summary after the stream"), () => s.StreamSummary, v => s.StreamSummary = v,
                     T("When a stream ends, one line with how long it lasted, its frame rate, the frames lost, the round trip and the player's delay (as Artemis shows it).")),
                 MenuItem.Section(T("Only on some PCs (off by default)")),
@@ -858,6 +916,13 @@ namespace Moonlight.Tpk
                 MenuItem.Section(T("Interface")),
                 language,
                 new MenuItem(T("Controls"), () => ShowControls(() => ShowSettings(_settingsBack), false)) { Help = T("What each button of the remote, a gamepad, a keyboard and a mouse does.") },
+                new MenuItem(T("Version"), () => { })
+                {
+                    Value = VersionValue,
+                    Help = T("New versions are at {0}. Install them with Apps2Samsung, as this one.", ReleasesPage),
+                },
+                Toggle(T("Check for new versions"), () => s.CheckUpdates, v => s.CheckUpdates = v,
+                    T("Once a day, a few seconds after the app opens, it reads the list of releases on GitHub and says when a newer Vibelight is out. Nothing about you or your PCs is sent.")),
                 new MenuItem(T("Restore the defaults"), () =>
                 {
                     string before = s.Language;

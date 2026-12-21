@@ -21,6 +21,7 @@ namespace Moonlight.Tpk
         public static readonly string[] ScrollSticks = { "Off", "Left stick", "Right stick" };   // i18n: translated where shown
         public static readonly string[] VirtualDisplays = { "Off (the PC decides)", "Always", "Never" };   // i18n: translated where shown
         public static readonly int[] ScaleFactors = { 50, 75, 100, 125, 150, 200 };
+        public static readonly string[] StatsModes = { "Off", "Compact", "Detailed" };   // i18n: translated where shown
 
         public int Resolution = 1;      // index in Resolutions
         public int Fps = 60;
@@ -32,7 +33,8 @@ namespace Moonlight.Tpk
         public bool TvGameMode = true;
         public int TargetLeadMs = 60;
         public bool PatchSps = true;
-        public bool ShowStats;
+        /// <summary>Statistics over the video: 0 none, 1 compact (frame rate and latency in a corner), 2 detailed.</summary>
+        public int StatsMode;
         public bool LowLatency = true;
         public bool SkipPictureQuality;
         public bool DecoderHeadroom = true;
@@ -94,6 +96,8 @@ namespace Moonlight.Tpk
         public int ScaleFactor = 100;
         /// <summary>The interface language: empty for the TV's, or a code of I18n.Languages.</summary>
         public string Language = "";
+        /// <summary>Asks GitHub once a day whether a newer Vibelight is out.</summary>
+        public bool CheckUpdates = true;
 
         readonly string _path;
 
@@ -147,7 +151,8 @@ namespace Moonlight.Tpk
             s.TvGameMode = B("tv_game_mode", s.TvGameMode);
             s.TargetLeadMs = I("target_lead_ms", s.TargetLeadMs);
             s.PatchSps = B("patch_sps", s.PatchSps);
-            s.ShowStats = B("show_stats", s.ShowStats);
+            if (map.ContainsKey("stats_mode")) s.StatsMode = Math.Max(0, Math.Min(StatsModes.Length - 1, I("stats_mode", s.StatsMode)));
+            else if (map.ContainsKey("show_stats")) s.StatsMode = B("show_stats", false) ? 2 : 0;   // files up to 1.2
             s.LowLatency = B("low_latency", s.LowLatency);
             s.SkipPictureQuality = B("skip_picture_quality", s.SkipPictureQuality);
             s.DecoderHeadroom = B("decoder_headroom", s.DecoderHeadroom);
@@ -180,6 +185,7 @@ namespace Moonlight.Tpk
             s.VirtualDisplay = Math.Max(0, Math.Min(VirtualDisplays.Length - 1, I("virtual_display", s.VirtualDisplay)));
             s.ScaleFactor = Math.Max(25, Math.Min(400, I("scale_factor", s.ScaleFactor)));
             if (map.TryGetValue("language", out var language)) s.Language = language;
+            s.CheckUpdates = B("check_updates", s.CheckUpdates);
         }
 
         public void Save()
@@ -190,7 +196,7 @@ namespace Moonlight.Tpk
                 {
                     "resolution=" + Resolution, "fps=" + Fps, "unlock_fps=" + (UnlockFrameRates ? 1 : 0), "bitrate=" + BitrateKbps, "codec=" + (int)Codec,
                     "audio_on_host=" + (PlayAudioOnHost ? 1 : 0), "tv_game_mode=" + (TvGameMode ? 1 : 0),
-                    "target_lead_ms=" + TargetLeadMs, "patch_sps=" + (PatchSps ? 1 : 0), "show_stats=" + (ShowStats ? 1 : 0),
+                    "target_lead_ms=" + TargetLeadMs, "patch_sps=" + (PatchSps ? 1 : 0), "show_stats=" + (StatsMode == 2 ? 1 : 0), "stats_mode=" + StatsMode,
                     "low_latency=" + (LowLatency ? 1 : 0), "skip_picture_quality=" + (SkipPictureQuality ? 1 : 0), "decoder_headroom=" + (DecoderHeadroom ? 1 : 0),
                     "player_game_mode=" + (PlayerGameMode ? 1 : 0), "audio_in_player=" + (AudioInPlayer ? 1 : 0), "auto_reconnect=" + (AutoReconnect ? 1 : 0),
                     "pad_mouse_toggle=" + (PadMouseToggle ? 1 : 0), "mouse_relative=" + (MouseRelative ? 1 : 0), "hdr=" + (Hdr ? 1 : 0),
@@ -203,6 +209,7 @@ namespace Moonlight.Tpk
                     "live_bitrate=" + (LiveBitrate ? 1 : 0), "continuous_audio=" + (ContinuousAudio ? 1 : 0), "vibepollo_off=1",
                     "adaptive_bitrate=" + (AdaptiveBitrate ? 1 : 0), "view_only=" + (ViewOnly ? 1 : 0), "stream_summary=" + (StreamSummary ? 1 : 0),
                     "virtual_display=" + VirtualDisplay, "scale_factor=" + ScaleFactor, "language=" + Language,
+                    "check_updates=" + (CheckUpdates ? 1 : 0),
                 });
             }
             catch (Exception e)
@@ -244,7 +251,7 @@ namespace Moonlight.Tpk
         {
             Resolution = d.Resolution; Fps = d.Fps; UnlockFrameRates = d.UnlockFrameRates; BitrateKbps = d.BitrateKbps; Codec = d.Codec;
             PlayAudioOnHost = d.PlayAudioOnHost; TvGameMode = d.TvGameMode; TargetLeadMs = d.TargetLeadMs;
-            PatchSps = d.PatchSps; ShowStats = d.ShowStats; LowLatency = d.LowLatency;
+            PatchSps = d.PatchSps; StatsMode = d.StatsMode; LowLatency = d.LowLatency;
             SkipPictureQuality = d.SkipPictureQuality; DecoderHeadroom = d.DecoderHeadroom;
             PlayerGameMode = d.PlayerGameMode; AudioInPlayer = d.AudioInPlayer; AutoReconnect = d.AutoReconnect;
             PadMouseToggle = d.PadMouseToggle; MouseRelative = d.MouseRelative; Hdr = d.Hdr;
@@ -255,6 +262,7 @@ namespace Moonlight.Tpk
             MouseModeOn = d.MouseModeOn; ReverseScroll = d.ReverseScroll; KeepAwake = d.KeepAwake;
             AdaptiveBitrate = d.AdaptiveBitrate; LiveBitrate = d.LiveBitrate; ContinuousAudio = d.ContinuousAudio; ViewOnly = d.ViewOnly; StreamSummary = d.StreamSummary;
             VirtualDisplay = d.VirtualDisplay; ScaleFactor = d.ScaleFactor; Language = d.Language;
+            CheckUpdates = d.CheckUpdates;
         }
 
         /// <summary>

@@ -89,7 +89,7 @@ namespace Moonlight.Tpk
             _data = !string.IsNullOrEmpty(dataOverride) ? dataOverride : Tizen.Applications.Application.Current.DirectoryInfo.Data;
             Directory.CreateDirectory(_data);
             OpenLog();
-            Log.Info($"Vibelight starting: .NET {Environment.Version}, {System.Runtime.InteropServices.RuntimeInformation.OSDescription}, {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}, GC {System.Runtime.GCSettings.LatencyMode}");
+            Log.Info($"Vibelight {AppVersion} starting: .NET {Environment.Version}, {System.Runtime.InteropServices.RuntimeInformation.OSDescription}, {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}, GC {System.Runtime.GCSettings.LatencyMode}");
 
             Window window = Window.Instance;
             window.BackgroundColor = Color.Transparent;   // the video plane shows through (0, 0, 0, 0) pixels
@@ -154,6 +154,7 @@ namespace Moonlight.Tpk
                 }
             });
             Discover();
+            StartUpdateCheck();
         }
 
         void BuildViews(Window window)
@@ -191,6 +192,8 @@ namespace Moonlight.Tpk
             Compat.SetCornerRadius(_statsBox, 16f);
             _statsBox.Hide();
             window.Add(_statsBox);
+
+            BuildHud(window);
 
             _mouseArea = new View { Position2D = new Position2D(0, 0), Size2D = new Size2D(Theme.ScreenW, Theme.ScreenH) };
             _mouseArea.TouchEvent += OnTouch;

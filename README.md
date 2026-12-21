@@ -84,7 +84,9 @@ Vibelight come from them (see [Credits](#credits)).
 - Resolution, frame rate, bitrate, codec and HDR can be changed from the stream menu: the stream restarts in place,
   without leaving the app.
 - Reconnects by itself when the connection drops.
-- Statistics overlay, a warning when the connection loses frames, and a summary when the stream ends.
+- Statistics over the video, compact (the frame rate and the latency from the PC to the screen) or detailed (also each
+  part of that latency: the PC, the network, the TV), a warning when the connection loses frames, and a summary when
+  the stream ends.
 
 **Latency**
 - The player's low-latency mode, the player's game mode and the TV's game picture mode, each with its own setting.
@@ -105,9 +107,10 @@ Vibelight come from them (see [Credits](#credits)).
 
 **PCs and apps**
 - Finds PCs on the network (mDNS), adds them by IP address (IPv4 or IPv6, in boxes made for the remote), and pairs
-  them with a PIN.
+  them with a PIN. A saved PC's address and port can be changed when it moves, without pairing it again.
 - Wake-on-LAN: it keeps sending the packet and waits up to 2 minutes, and a PC can be woken automatically when opened.
 - Box art, favorite and hidden apps, app order, and resuming or quitting the running app.
+- Says when a new version is out (Settings: Check for new versions; it reads GitHub's release list once a day).
 - Works with **Sunshine, Apollo and Vibepollo**. It reads Apollo and Vibepollo's per-client permissions and says what
   to allow, instead of failing silently.
 - Optional features that only some hosts have are off by default and labeled in the settings: live and adaptive
