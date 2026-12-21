@@ -19,6 +19,8 @@
   <img alt="H.264 · HEVC · AV1 · HDR10" src="https://img.shields.io/badge/H.264%20·%20HEVC%20·%20AV1-HDR10-ff2f86">
 </p>
 
+![Vibelight's home screen on a Samsung TV: a PC found on the network, adding one by its address, and the main actions](docs/images/home.png)
+
 ---
 
 ## Why Vibelight
@@ -76,6 +78,8 @@ On an older TV (Tizen 4 to 6.5), use one of the others. They are good projects, 
 Vibelight come from them (see [Credits](#credits)).
 
 ## Features
+
+![Vibelight's settings on a Samsung TV, with the help for each option on the right](docs/images/settings.png)
 
 **Streaming**
 - H.264, HEVC and AV1, HDR10 (10-bit, with HEVC or AV1), 720p to 4K, 30 to 120 fps (144, 165 and 240 with
