@@ -96,9 +96,7 @@ namespace Moonlight.Tpk
                     Disconnect();
                     break;
                 case 0x53:   // S
-                    _settings.ShowStats = !_settings.ShowStats;
-                    _settings.Save();
-                    if (_settings.ShowStats) _statsBox.Show(); else _statsBox.Hide();
+                    StepStatsMode(1);
                     break;
                 case 0x5A:   // Z
                     _pointerFreed = !_pointerFreed;

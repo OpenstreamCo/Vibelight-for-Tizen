@@ -86,8 +86,8 @@ Notes for contributors and the curious. The user-facing overview is in the [READ
   `Window.PointerConstraintsLock`, `CursorVisibleSet` and `MouseRelativeEvent` of Tizen 9's NUI, called through
   reflection because the API 8 reference assemblies don't have them (`Input/PointerLock.cs`). In "Desktop" mode, or on
   TVs without that API, the absolute position is sent.
-- **Keyboard**: keys are sent as they are. The Moonlight shortcuts with Ctrl+Alt+Shift: Q ends the stream, S toggles
-  the statistics, Z lets go of the mouse or holds it again, and M switches the mouse between Games and Desktop.
+- **Keyboard**: keys are sent as they are. The Moonlight shortcuts with Ctrl+Alt+Shift: Q ends the stream, S steps
+  the statistics (off, compact, detailed), Z lets go of the mouse or holds it again, and M switches the mouse between Games and Desktop.
 - **Text**: the TV's on-screen keyboard types in a text box over the stream. Changes go to the PC as they happen: new
   characters as text, deleted ones as Backspace.
 
@@ -118,6 +118,20 @@ Notes for contributors and the curious. The user-facing overview is in the [READ
   - *Virtual display (Apollo, Vibepollo)*: `virtualDisplay=1/0`.
   - *Render scale (Apollo, Vibepollo)*: `scaleFactor`, the virtual display's size in percent of the stream's.
   - *Continuous audio (Vibepollo, OpenStreamMS)*: `continuousAudio=1`, silence instead of gaps. Apollo doesn't have it.
+
+## Latency, statistics and new versions
+
+- **Latency from the PC to the screen** (`App.Latency.cs`), as the Moonlight WebRTC client shows it: the host's
+  capture-to-encode time (Sunshine and its forks stamp it in each frame header, smoothed over the last few dozen frames;
+  other hosts send 0 and it shows as "-"), half the control round trip, and the TV's part: with low latency mode, how
+  long ago the frame on screen arrived (`PlayerDelayMs`, decode included); without it, the frame's age at submit plus the
+  buffer. What the PC does between encoding and sending, and the panel, are not measured, so the real total is a little
+  higher. Compact statistics show the frames received per second (over at least a second) and that total; the
+  detailed ones add a line with each part, and the log line every 5 s ends with it.
+- **New-version notice** (`App.Update.cs`): 10 s after the app opens, at most once a day (`data/update-check.txt`), it
+  reads `api.github.com/repos/OpenstreamCo/Vibelight-for-Tizen/releases`, leaves out drafts and pre-releases, and
+  compares the newest tag with this build's version. The project copies `tizen-manifest.xml`'s version into the
+  assembly version (`VersionFromManifest` in `Moonlight.Tpk.csproj`), so there is a single place to change it.
 
 ## Interface language
 
@@ -169,5 +183,5 @@ Seen in other clients and noted for future versions:
 - Clipboard with Vibepollo/Apollo (`/actions/clipboard`), and their server commands (control packet `0x3000`).
 - Custom resolution and frame rate; fit, fill or stretch for 16:10 and 21:9 PCs.
 - Finding PCs by scanning the subnet over HTTP, adding them by name, full-range colour, an audio jitter
-  buffer, 5.1/7.1 sound, Smart Hub Preview and a new-version notice.
+  buffer, 5.1/7.1 sound and Smart Hub Preview.
 - More translations (Turkish, Dutch…; Arabic and Hebrew need the layout mirrored).

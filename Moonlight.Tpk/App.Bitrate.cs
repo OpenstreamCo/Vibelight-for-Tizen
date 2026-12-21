@@ -27,7 +27,8 @@ namespace Moonlight.Tpk
         int _abrBadWindows, _abrGoodWindows, _abrChanges;
         long _abrLastChangeMs;
         long _sumRttMs, _sumPlayerMs, _summaryStartMs;
-        int _rttSamples, _playerSamples;
+        int _rttSamples, _playerSamples, _latencySamples;
+        double _sumLatencyMs;
 
         const int AbrFloorKbps = 3000;
 
@@ -44,7 +45,8 @@ namespace Moonlight.Tpk
             _abrLastChangeMs = 0;
             _sumRttMs = _sumPlayerMs = 0;
             _summaryStartMs = Clock.Milliseconds;
-            _rttSamples = _playerSamples = 0;
+            _rttSamples = _playerSamples = _latencySamples = 0;
+            _sumLatencyMs = 0;
             // Only asked when a Vibepollo setting wants it (they are all off by default).
             if (!session.HostIsSunshine || http == null || !(_settings.LiveBitrate || _settings.AdaptiveBitrate)) return;
             Background(async () =>
@@ -157,6 +159,8 @@ namespace Moonlight.Tpk
             if (rtt > 0) { _sumRttMs += rtt; _rttSamples++; }
             var p = _player;
             if (p != null && p.LowLatencyActive && p.Stats.PlayerDelayMs > 0) { _sumPlayerMs += p.Stats.PlayerDelayMs; _playerSamples++; }
+            var latency = MeasureLatency();
+            if (latency.Known) { _sumLatencyMs += latency.TotalMs; _latencySamples++; }
         }
 
         /// <summary>One line on how the stream went, or null for one shorter than 10 s.</summary>
@@ -177,6 +181,7 @@ namespace Moonlight.Tpk
             };
             if (_rttSamples > 0) parts.Add($"RTT {_sumRttMs / _rttSamples} ms");
             if (_playerSamples > 0) parts.Add(Tx("player {0} ms", _sumPlayerMs / _playerSamples));
+            if (_latencySamples > 0) parts.Add(Tx("about {0} ms from the PC to the screen", (int)Math.Round(_sumLatencyMs / _latencySamples)));
             if (_abrChanges > 0) parts.Add(Tx("bitrate down to {0:0.#} Mbps at worst", _bitrateLowest / 1000.0));
             return Tx("Last stream: {0}", string.Join(" · ", parts));
         }

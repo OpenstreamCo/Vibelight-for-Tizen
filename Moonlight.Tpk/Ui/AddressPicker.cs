@@ -130,18 +130,42 @@ namespace Moonlight.Tpk.Ui
             BuildBoxes();
         }
 
-        /// <summary>Called each time the screen opens: texts in the current language, the last box chosen.</summary>
-        public void Start()
+        /// <summary>
+        /// Called each time the screen opens: texts in the current language, the last box chosen. button: the button's
+        /// text, Connect when not given.
+        /// </summary>
+        public void Start(string button = null)
         {
             _addressCaption.Text = T("IP address");
             _portCaption.Text = T("Port");
-            _buttonText.Text = T("Connect");
+            _buttonText.Text = button ?? T("Connect");
             Editing = false;
             Go(_lastBox >= 0 && _lastBox <= PortBox ? _lastBox : DefaultBox);
             Redraw();
         }
 
         int DefaultBox => IPv6 ? 4 : 3;
+
+        /// <summary>
+        /// Puts a saved PC's address and port in the boxes, in its family (IPv4 or IPv6), to change them. An address that is
+        /// not an IP address (a name) leaves the boxes as they were; the port is taken either way.
+        /// </summary>
+        public void Preset(string address, int port)
+        {
+            if (port > 0 && port <= 65535) _port = port;
+            if (!IPAddress.TryParse(address, out var ip)) return;
+            var bytes = ip.GetAddressBytes();
+            bool v6 = ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6;
+            if (v6)
+            {
+                _v6 = new int[8];
+                for (int i = 0; i < 8; i++) _v6[i] = bytes[2 * i] << 8 | bytes[2 * i + 1];
+            }
+            else for (int i = 0; i < 4; i++) _v4[i] = bytes[i];
+            Editing = false;
+            if (IPv6 != v6) { IPv6 = v6; BuildBoxes(); }
+            _lastBox = DefaultBox;
+        }
 
         public bool OnKey(string key, string text)
         {

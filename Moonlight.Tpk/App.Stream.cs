@@ -260,7 +260,9 @@ namespace Moonlight.Tpk
             _menu.Root.Hide();
             _hints.Root.Hide();
             _mouseArea.Show();
-            if (_settings.ShowStats) _statsBox.Show();
+            _hudMs = 0;
+            _hudFps = -1;
+            ApplyStatsMode();
             _lastStatsMs = 0;
             _statsTicks = 0;
             _logMs = 0;
@@ -390,6 +392,7 @@ namespace Moonlight.Tpk
             }
             _statsTimer.Stop();
             _statsBox.Hide();
+            _hud.Hide();
             _mouseArea.Hide();
             Log.Info("stream: ended" + (reason != null ? ": " + reason : quitApp ? " (app quit)" : ""));
             Background(async () =>
@@ -448,8 +451,9 @@ namespace Moonlight.Tpk
                 });
             items.AddRange(new[]
             {
-                new MenuItem(T("Statistics"), () => { _settings.ShowStats = !_settings.ShowStats; _settings.Save(); _menu.Redraw(); })
-                    { Value = () => _settings.ShowStats ? T("On") : T("Off") },
+                new MenuItem(T("Statistics"), () => { StepStatsMode(1); _menu.Redraw(); })
+                    { Value = () => T(Settings.StatsModes[_settings.StatsMode]), Change = d => { StepStatsMode(d); _menu.Redraw(); },
+                      Help = T("Over the video while it plays: Compact is the frame rate and the latency from the PC to the screen; Detailed adds the bitrate, lost frames and each part of the latency.") },
                 new MenuItem(T("Type text"), ShowTextEntry) { Help = T("Opens the TV's keyboard; each letter goes to the PC as you type it.") },
                 new MenuItem(T("Gamepad as mouse"), () => { _router.MouseMode = !_router.MouseMode; _menu.Redraw(); })
                     { Value = () => _router.MouseMode ? T("On") : T("Off"), Help = T("As in Moonlight: either stick moves the pointer, A/B/X click left/right/middle, LB/RB go back/forward and the D-pad scrolls. Back is Escape and Y opens the keyboard. Holding Start for a moment also switches it.") },
@@ -469,6 +473,7 @@ namespace Moonlight.Tpk
             _menu.Root.Show();
             _statsBox.Text = StatsText();
             _statsBox.Show();
+            _hud.Hide();
             _mouseArea.Hide();
         }
 
@@ -497,7 +502,7 @@ namespace Moonlight.Tpk
             _screen = "stream";
             _menu.Root.Hide();
             _mouseArea.Show();
-            if (_settings.ShowStats) _statsBox.Show(); else _statsBox.Hide();
+            ApplyStatsMode();
             UpdateCapture();
         }
 
@@ -568,7 +573,8 @@ namespace Moonlight.Tpk
             if (!_streaming) return;
             string text = StatsText();
             if (_streamMenuOpen) { _statsBox.Text = text; if (_menu.Current?.Label == T("Resume") || _screen == "streammenu") _menu.SetInfo(ShortStats()); }
-            else if (_settings.ShowStats) _statsBox.Text = text;
+            else if (_settings.StatsMode == 2) _statsBox.Text = text;
+            else if (_settings.StatsMode == 1) _hud.Text = HudText();
             if (++_statsTicks % 10 == 0) Log.Info("stats: " + StatsLine());   // every 5 s, for the log
             CheckConnection();
             SampleForSummary();
@@ -603,7 +609,7 @@ namespace Moonlight.Tpk
                 : "…";
             if (seconds == 0 || seconds > 0.4) { _lastFrames = frames; _lastBytes = bytes; _lastSubmitted = submitted; _lastStatsMs = now; }
             var p = player?.Stats;
-            return $"{c.Width}×{c.Height} {c.Fps} fps {c.Codec}{HdrText(c)} · {rate}\n" +
+            return $"{c.Width}×{c.Height} {c.Fps} fps {c.Codec}{HdrText(c)} · {rate}\n{LatencyLine()}\n" +
                    $"network: lost frames {vs?.FramesLost}, FEC recovered {vs?.PacketsRecovered} packets, IDR requests {vs?.IdrRequests}, " +
                    (session.Rtsp?.ReferenceFrameInvalidation == true ? $"recovered without IDR {vs?.Recoveries} ({vs?.Invalidations} requests), " : "") +
                    $"RTT {session.ControlRttMs} ms\n" +
@@ -678,7 +684,7 @@ namespace Moonlight.Tpk
             return $"{rates}; lost {vs?.FramesLost} fec {vs?.PacketsRecovered} idr {vs?.IdrRequests} rfi {vs?.Recoveries}/{vs?.Invalidations} rtt {session.ControlRttMs} ms; " +
                    $"{p.State} {p.Mode}: delay {p.PlayerDelayMs} ms (max {max.delay}), decode {p.DecodeMs} ms (max {max.decode}), age {p.AgeMs} ms (max {max.age}), lead {p.LeadMs} (max {max.lead}), " +
                    $"queued {p.DepthMs} ms, latency {p.Latency}; {p.ClientText()}; drops full {p.DroppedFull} queue {p.DroppedQueue} idr {p.SkippedUntilIdr} player {p.PlayerDropped} errors {p.Errors}; " +
-                   $"{sound}{AudioWindow(sec)}; {_hostStats?.Take()}; pads {_router.Describe()}";
+                   $"{sound}{AudioWindow(sec)}; {_hostStats?.Take()}; {LatencyLog()}; pads {_router.Describe()}";
         }
     }
 }

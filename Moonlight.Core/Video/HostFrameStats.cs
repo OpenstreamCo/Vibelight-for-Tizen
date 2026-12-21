@@ -16,6 +16,7 @@ namespace Moonlight.Core.Video
         bool _haveTs;
         int _frames, _skipped, _maxGapMs, _maxHost;
         long _hostSum;
+        double _hostSmooth = -1;   // tenths of a ms
 
         public HostFrameStats(int fps) => _fps = fps <= 0 ? 60 : fps;
 
@@ -37,8 +38,16 @@ namespace Moonlight.Core.Video
                 _frames++;
                 _hostSum += f.HostProcessingLatency;
                 if (f.HostProcessingLatency > _maxHost) _maxHost = f.HostProcessingLatency;
+                if (f.HostProcessingLatency > 0)
+                    _hostSmooth = _hostSmooth < 0 ? f.HostProcessingLatency : _hostSmooth + (f.HostProcessingLatency - _hostSmooth) * 0.05;
             }
         }
+
+        /// <summary>
+        /// The capture-to-encode time smoothed over the last few dozen frames, in ms, for the overlay; -1 while no frame
+        /// carried one (hosts other than Sunshine and its forks leave it at 0).
+        /// </summary>
+        public double HostMs { get { lock (_lock) return _hostSmooth < 0 ? -1 : _hostSmooth / 10; } }
 
         /// <summary>One line since the previous call: skipped captures, longest capture gap, capture-to-encode time.</summary>
         public string Take()

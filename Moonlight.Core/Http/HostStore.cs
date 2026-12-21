@@ -97,6 +97,22 @@ namespace Moonlight.Core.Http
             else if (File.Exists(file)) File.Delete(file);
         }
 
+        /// <summary>
+        /// Gives a saved PC a new address or port, keeping its pairing, name, Wake-on-LAN address and apps: its folder is
+        /// renamed. False when another saved PC already has that address and port.
+        /// </summary>
+        public bool Move(SavedHost host, string address, int port)
+        {
+            var from = Path.Combine(_root, Key(host.Address, host.HttpPort));
+            var to = Path.Combine(_root, Key(address, port));
+            if (!string.Equals(from, to, StringComparison.OrdinalIgnoreCase) && Directory.Exists(to)) return false;
+            if (Directory.Exists(from) && !string.Equals(from, to, StringComparison.Ordinal)) Directory.Move(from, to);
+            host.Address = address;
+            host.HttpPort = port;
+            Save(host);
+            return true;
+        }
+
         public void Remove(SavedHost host)
         {
             var dir = Path.Combine(_root, Key(host.Address, host.HttpPort));
